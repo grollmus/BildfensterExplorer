@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "deviceName": "HMI_RT_Beispiel",
+  "source": "Nachbildung von docs/bildstruktur-beispiel.png",
+  "startScreen": "ScreenMain",
+  "screens": [
+    {
+      "name": "ScreenMain",
+      "groupPath": "",
+      "items": [
+        {"name": "ScreenWindowHeader", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "ScreenHeader", "screenDynamic": false},
+        {"name": "ScreenWindowContent_1", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "ScreenContent_1", "screenDynamic": false},
+        {"name": "ScreenWindowNavigation", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "ScreenNavigation", "screenDynamic": false}
+      ]
+    },
+    {
+      "name": "ScreenHeader",
+      "groupPath": "",
+      "items": [
+        {"name": "Button_1", "kind": "Object", "typeName": "HmiButton"}
+      ]
+    },
+    {
+      "name": "ScreenContent_1",
+      "groupPath": "Inhalt",
+      "items": [
+        {"name": "Button_2", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "ScreenWindowContent_2", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "ScreenContent_2", "screenDynamic": false}
+      ]
+    },
+    {
+      "name": "ScreenContent_2",
+      "groupPath": "Inhalt/Details",
+      "items": [
+        {"name": "Button_3", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Button_4", "kind": "Object", "typeName": "HmiButton"}
+      ]
+    },
+    {
+      "name": "ScreenNavigation",
+      "groupPath": "",
+      "items": [
+        {"name": "Button_5", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Button_6", "kind": "Object", "typeName": "HmiButton"}
+      ]
+    }
+  ]
+}

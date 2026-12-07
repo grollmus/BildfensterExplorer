@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BildfensterExplorer.Core.Model;
+
+namespace BildfensterExplorer.Core.Tree
+{
+    /// <summary>
+    /// Baut aus dem Rohmodell den Instanzbaum: Startbild → Bildfenster → angezeigtes Bild → …
+    /// </summary>
+    public static class StructureBuilder
+    {
+        /// <summary>WinCC Unified erlaubt höchstens 14 kaskadierte Bildfenster.</summary>
+        public const int DefaultMaxWindowDepth = 14;
+
+        public static ScreenStructure Build(HmiDeviceModel model, int maxWindowDepth = DefaultMaxWindowDepth)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+            if (maxWindowDepth < 1) throw new ArgumentOutOfRangeException(nameof(maxWindowDepth));
+
+            var ctx = new Context(model, maxWindowDepth);
+            TreeNode root = null;
+
+            if (string.IsNullOrWhiteSpace(model.StartScreen))
+            {
+                ctx.Findings.Add(new Finding(FindingKind.StartScreenMissing, "Im Gerät ist kein Startbild projektiert."));
+            }
+            else if (!ctx.TryGetScreen(model.StartScreen, out var start))
+            {
+                ctx.Findings.Add(new Finding(FindingKind.StartScreenNotFound,
+                    $"Startbild \"{model.StartScreen}\" existiert im Gerät nicht."));
+            }
+            else
+            {
+                root = ctx.NewNode(NodeKind.Screen, start.Name, null);
+                root.GroupPath = start.GroupPath;
+                root.WindowDepth = 0;
+                ctx.Reached.Add(start);
+                ExpandScreen(ctx, root, start, new List<string> { start.Name });
+            }
+
+            var unreachable = (model.Screens ?? new List<ScreenModel>())
+                .Where(s => s != null && !ctx.Reached.Contains(s))
+                .ToList();
+            foreach (var s in unreachable)
+            {
+                ctx.Findings.Add(new Finding(FindingKind.UnreachableScreen,
+                    $"Bild \"{s.Name}\" wird in keinem statisch projektierten Bildfenster angezeigt."));
+            }
+
+            return new ScreenStructure(model, root, ctx.Nodes, ctx.Findings, unreachable, maxWindowDepth);
+        }
+
+        private static void ExpandScreen(Context ctx, TreeNode screenNode, ScreenModel screen, List<string> ancestorScreens)
+        {
+            foreach (var item in screen.Items ?? Enumerable.Empty<ScreenItemModel>())
+            {
+                if (item == null) continue;
+                switch (item.Kind)
+                {
+                    case ScreenItemKind.ScreenWindow:
+                        AddWindow(ctx, screenNode, item, ancestorScreens);
+                        break;
+                    case ScreenItemKind.FaceplateContainer:
+                        var fp = ctx.NewNode(NodeKind.Faceplate, item.Name, screenNode);
+                        fp.TypeName = item.TypeName;
+                        fp.ContainedType = item.ContainedType;
+                        fp.WindowDepth = screenNode.WindowDepth;
+                        break;
+                    default:
+                        var obj = ctx.NewNode(NodeKind.Object, item.Name, screenNode);
+                        obj.TypeName = item.TypeName;
+                        obj.WindowDepth = screenNode.WindowDepth;
+                        break;
+                }
+            }
+        }
+
+        private static void AddWindow(Context ctx, TreeNode screenNode, ScreenItemModel item, List<string> ancestorScreens)
+        {
+            var win = ctx.NewNode(NodeKind.ScreenWindow, item.Name, screenNode);
+            win.TypeName = item.TypeName;
+            win.ScreenName = item.ScreenName;
+            win.IsDynamic = item.ScreenDynamic;
+            win.DynamizationType = item.DynamizationType;
+            win.WindowDepth = screenNode.WindowDepth + 1;
+
+            if (item.ScreenDynamic)
+            {
+                var start = string.IsNullOrWhiteSpace(item.ScreenName) ? "kein Startwert" : $"Startwert \"{item.ScreenName}\"";
+                var how = string.IsNullOrWhiteSpace(item.DynamizationType) ? "" : $" ({item.DynamizationType})";
+                ctx.Findings.Add(new Finding(FindingKind.DynamicScreenWindow,
+                    $"Bildfenster \"{item.Name}\" in \"{screenNode.Name}\": Bild ist dynamisiert{how}, {start}.", win));
+            }
+
+            if (string.IsNullOrWhiteSpace(item.ScreenName))
+            {
+                win.Status = WindowStatus.Empty;
+                if (!item.ScreenDynamic)
+                {
+                    ctx.Findings.Add(new Finding(FindingKind.EmptyScreenWindow,
+                        $"Bildfenster \"{item.Name}\" in \"{screenNode.Name}\" hat kein Bild projektiert.", win));
+                }
+                return;
+            }
+
+            if (!ctx.TryGetScreen(item.ScreenName, out var target))
+            {
+                win.Status = WindowStatus.ScreenNotFound;
+                ctx.Findings.Add(new Finding(FindingKind.ScreenNotFound,
+                    $"Bildfenster \"{item.Name}\" in \"{screenNode.Name}\": Bild \"{item.ScreenName}\" existiert nicht.", win));
+                return;
+            }
+
+            if (ancestorScreens.Any(a => string.Equals(a, target.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                win.Status = WindowStatus.Cycle;
+                ctx.Findings.Add(new Finding(FindingKind.Cycle,
+                    $"Zyklus: Bildfenster \"{item.Name}\" in \"{screenNode.Name}\" zeigt \"{target.Name}\", " +
+                    $"das bereits übergeordnet angezeigt wird ({string.Join(" → ", ancestorScreens)} → {target.Name}).", win));
+                return;
+            }
+
+            if (win.WindowDepth > ctx.MaxWindowDepth)
+            {
+                win.Status = WindowStatus.DepthLimit;
+                ctx.Findings.Add(new Finding(FindingKind.DepthLimit,
+                    $"Bildfenster \"{item.Name}\" in \"{screenNode.Name}\" überschreitet die maximale Schachtelung " +
+                    $"von {ctx.MaxWindowDepth} Bildfenstern.", win));
+                return;
+            }
+
+            win.Status = WindowStatus.Ok;
+            ctx.Reached.Add(target);
+            var child = ctx.NewNode(NodeKind.Screen, target.Name, win);
+            child.GroupPath = target.GroupPath;
+            child.WindowDepth = win.WindowDepth;
+
+            ancestorScreens.Add(target.Name);
+            ExpandScreen(ctx, child, target, ancestorScreens);
+            ancestorScreens.RemoveAt(ancestorScreens.Count - 1);
+        }
+
+        private sealed class Context
+        {
+            private readonly Dictionary<string, ScreenModel> _screens =
+                new Dictionary<string, ScreenModel>(StringComparer.OrdinalIgnoreCase);
+
+            public Context(HmiDeviceModel model, int maxWindowDepth)
+            {
+                MaxWindowDepth = maxWindowDepth;
+                foreach (var s in model.Screens ?? new List<ScreenModel>())
+                {
+                    if (s == null || string.IsNullOrWhiteSpace(s.Name)) continue;
+                    if (_screens.ContainsKey(s.Name))
+                    {
+                        Findings.Add(new Finding(FindingKind.DuplicateScreenName,
+                            $"Bildname \"{s.Name}\" ist mehrfach vorhanden; das erste Bild wird verwendet."));
+                        continue;
+                    }
+                    _screens.Add(s.Name, s);
+                }
+            }
+
+            public int MaxWindowDepth { get; }
+
+            public List<TreeNode> Nodes { get; } = new List<TreeNode>();
+
+            public List<Finding> Findings { get; } = new List<Finding>();
+
+            public HashSet<ScreenModel> Reached { get; } = new HashSet<ScreenModel>();
+
+            public bool TryGetScreen(string name, out ScreenModel screen) =>
+                _screens.TryGetValue(name?.Trim() ?? string.Empty, out screen);
+
+            public TreeNode NewNode(NodeKind kind, string name, TreeNode parent)
+            {
+                var n = new TreeNode(Nodes.Count, kind, name, parent);
+                Nodes.Add(n);
+                return n;
+            }
+        }
+    }
+}

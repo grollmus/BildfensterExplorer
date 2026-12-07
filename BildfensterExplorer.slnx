@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/BildfensterExplorer.Core/BildfensterExplorer.Core.csproj" />
+  <Project Path="tests/BildfensterExplorer.Core.Tests/BildfensterExplorer.Core.Tests.csproj" />
+</Solution>
