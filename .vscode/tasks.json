@@ -1,0 +1,46 @@
+{
+    // Der Task "build debug" muss der ERSTE Build-Task sein: die Siemens-Erweiterung
+    // (Add-In DevTools 5.0.4) startet bei F5 den ersten Task der Gruppe "build".
+    // Sie schreibt außerdem <Workspace>\bin\debug\debug_process_ids.log – der Ordner wird hier angelegt.
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build debug",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-Command",
+                "New-Item -ItemType Directory -Force bin/debug | Out-Null; dotnet build src/BildfensterExplorer.AddIn/BildfensterExplorer.AddIn.csproj /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary /p:Configuration=Debug /fl1 '/flp1:logfile=src/BildfensterExplorer.AddIn/bin/Debug/build_log.txt;v=n'; exit $LASTEXITCODE"
+            ],
+            "group": { "kind": "build", "isDefault": true },
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build release",
+            "type": "process",
+            "command": "dotnet",
+            "args": [
+                "build",
+                "src/BildfensterExplorer.AddIn/BildfensterExplorer.AddIn.csproj",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary",
+                "/p:Configuration=Release",
+                "/fl1",
+                "/flp1:logfile=src/BildfensterExplorer.AddIn/bin/Release/build_log.txt;v=n"
+            ],
+            "group": "build",
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "test core",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["test", "tests/BildfensterExplorer.Core.Tests/BildfensterExplorer.Core.Tests.csproj"],
+            "group": "test",
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}

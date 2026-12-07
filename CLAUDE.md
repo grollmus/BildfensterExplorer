@@ -37,7 +37,17 @@ docs/
 | Ereignisse | `<Objekt>.EventHandlers[i].Script.ScriptCode` (immer JavaScript, auch bei Funktionslisten) | `…UI.Events`, `…UI.Dynamization.Script` |
 | Dynamisierungen | `UIBase.Dynamizations` → `DynamizationBase` (`.PropertyName`, `.DynamizationType`) | `…UI.Dynamization` |
 
-Offen: Datentyp von `HmiScreenWindow.Screen` (String oder Bildobjekt) → per Reflection prüfen; bis dahin `.ScreenName` nutzen.
+Per Reflection geprüft (V21): `HmiScreenWindow.Screen` und `.ScreenName` sind beide `String`;
+`HmiFaceplateContainer.ContainedType` (`String`, aus `HmiContainerBase`); `DynamizationType` = None, Tag, Script,
+ResourceList, Flashing, Expression, TagParameter; `HmiScreenItemBase.Dynamizations` (aus `UIBase`).
+Offen (`// VERIFY` in `UnifiedReader.cs`): Unterschied `Screen`/`ScreenName` in der Praxis; Wert von
+`DynamizationBase.PropertyName` für die Bild-Eigenschaft ("Screen" oder "ScreenName").
+
+## Bauen / Testen
+- `dotnet test` (Root) – Core-Tests; schreibt Beispielberichte nach `tests/…/bin/Debug/net11.0/berichte/`.
+- VS Code: Workspace = Repo-Root. Task „build debug“ (erster Build-Task, legt `bin/debug` für die
+  Siemens-Erweiterung an) → `.addin` unter `src/BildfensterExplorer.AddIn/bin/Debug/`.
+- Kein .NET Framework 4.8 Developer Pack installiert: Referenzassemblies kommen per NuGet (SDK-Automatik).
 Alles, was nicht in dieser Tabelle oder der XML-Doku belegt ist: `// VERIFY:` und nachfragen.
 
 ## Fachregeln für Unified-Pfade

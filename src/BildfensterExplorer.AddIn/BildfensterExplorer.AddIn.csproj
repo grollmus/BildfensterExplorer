@@ -1,0 +1,114 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <RootNamespace>BildfensterExplorer.AddIn</RootNamespace>
+    <AssemblyName>BildfensterExplorer.AddIn</AssemblyName>
+    <TargetFramework>net48</TargetFramework>
+    <Product>BildfensterExplorer.AddIn</Product>
+    <Copyright>Copyright © 2026</Copyright>
+    <Company></Company>
+    <Description></Description>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>10.0</LangVersion>
+  </PropertyGroup>
+  <Target Name="SetEngineeringAddinReferences" BeforeTargets="BeforeResolveReferences">
+    <CreateProperty Condition="'$(TiaPortalLocation)' != ''" Value="$(TiaPortalLocation)">
+      <Output ItemName="TiaPortalLocation" TaskParameter="Value"/>
+    </CreateProperty>
+    <Exec Condition="'$(TiaPortalLocation)' == ''" Command="FOR /F &quot;tokens=2*&quot; %%A IN ('reg query &quot;HKLM\Software\Siemens\Automation\_InstalledSW\TIAP21\EditionMain&quot; /v &quot;Path&quot;') DO echo %%~B > &quot;$(ProjectDir)$(OutDir)TiaPortalLocation.log&quot;" IgnoreExitCode="true"/>
+    <ReadLinesFromFile Condition="'$(TiaPortalLocation)' == ''" File="$(ProjectDir)$(OutDir)TiaPortalLocation.log" ContinueOnError="true">
+      <Output TaskParameter="Lines" ItemName="TiaPortalLocation"/>
+    </ReadLinesFromFile>
+    <Message Text="TiaPortalLocation = @(TiaPortalLocation)" Importance="high"/>
+    <Exec Command="powershell -Command &quot;(Get-Item '@(TiaPortalLocation)\\bin\\Siemens.Automation.Portal.exe').VersionInfo.ProductVersion&quot; > &quot;$(ProjectDir)$(OutDir)TiaPortalVersion.log&quot;" IgnoreExitCode="true" />
+    <ReadLinesFromFile File="$(ProjectDir)$(OutDir)TiaPortalVersion.log" ContinueOnError="true">
+      <Output TaskParameter="Lines" ItemName="TiaPortalVersion" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <FullTiaPortalVersion>@(TiaPortalVersion->'%(Identity)')</FullTiaPortalVersion>
+      <TiaPortalVersionNumber>$(FullTiaPortalVersion.Substring(0, 2))</TiaPortalVersionNumber>
+    </PropertyGroup>
+    <Message Text="TIA Portal Major Version is: $(TiaPortalVersionNumber)" Importance="high" />
+    <ItemGroup>
+      <Reference Condition="'$(TiaPortalLocation)' == ''" Include="Siemens.Engineering.Base">
+        <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.Base.dll</HintPath>
+        <Private>False</Private>
+      </Reference>
+      <Reference Condition="'$(TiaPortalLocation)' == ''" Include="Siemens.Engineering.AddIn.Base">
+        <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Base.dll</HintPath>
+        <Private>False</Private>
+      </Reference>
+      <Reference Condition="'$(TiaPortalLocation)' == ''" Include="Siemens.Engineering.AddIn.Step7">
+        <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Step7.dll</HintPath>
+        <Private>False</Private>
+      </Reference>
+      <Reference Condition="'$(TiaPortalLocation)' == ''" Include="Siemens.Engineering.AddIn.Utilities">
+        <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Utilities.dll</HintPath>
+        <Private>False</Private>
+      </Reference>
+      <Reference Condition="'$(TiaPortalLocation)' == ''" Include="Siemens.Engineering.AddIn.Permissions">
+        <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Permissions.dll</HintPath>
+        <Private>False</Private>
+      </Reference>
+      <Reference Condition="'$(TiaPortalLocation)' == ''" Include="Siemens.Engineering.WinCCUnified">
+        <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.WinCCUnified.dll</HintPath>
+        <Private>False</Private>
+      </Reference>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="SetPublisherTemplateFlag" AfterTargets="SetEngineeringAddinReferences">
+    <PropertyGroup Condition="'$(TiaPortalVersionNumber)' &gt;= 20">
+      <PublisherTemplateFlag>-t</PublisherTemplateFlag>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(TiaPortalVersionNumber)' &lt; 20">
+      <PublisherTemplateFlag></PublisherTemplateFlag>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="PublishAddin" BeforeTargets="AfterBuild">
+    <Exec Command="&quot;$(TiaPortalLocation)\PublicAPI\V21\Siemens.Engineering.AddIn.Publisher.exe&quot; -f &quot;$(ProjectDir)$(OutDir)Config.xml&quot; -l &quot;$(ProjectDir)$(OutDir)publisher_log.txt&quot; -v -c $(PublisherTemplateFlag)" />
+  </Target>
+
+  <PropertyGroup>
+    <SiemensEngineeringPath Condition="'$(SiemensEngineeringPath)' == ''">$([MSBuild]::GetRegistryValueFromView(`HKEY_LOCAL_MACHINE\SOFTWARE\Siemens\Automation\_InstalledSW\TIAP21\EditionMain`, `Path`, `AutoDetect`, RegistryView.Registry64, RegistryView.Registry32))</SiemensEngineeringPath>
+    <TiaPortalLocation Condition="'$(TiaPortalLocation)' == '' AND '$(SiemensEngineeringPath)' != 'AutoDetect'">$([System.IO.Path]::GetFullPath('$(SiemensEngineeringPath)'))</TiaPortalLocation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Condition="'$(TiaPortalLocation)' != ''" Include="Siemens.Engineering.Base">
+      <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.Base.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Condition="'$(TiaPortalLocation)' != ''" Include="Siemens.Engineering.AddIn.Base">
+      <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Base.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Condition="'$(TiaPortalLocation)' != ''" Include="Siemens.Engineering.AddIn.Step7">
+      <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Step7.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Condition="'$(TiaPortalLocation)' != ''" Include="Siemens.Engineering.AddIn.Utilities">
+      <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Utilities.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Condition="'$(TiaPortalLocation)' != ''" Include="Siemens.Engineering.AddIn.Permissions">
+      <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.AddIn.Permissions.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Condition="'$(TiaPortalLocation)' != ''" Include="Siemens.Engineering.WinCCUnified">
+      <HintPath>$(TiaPortalLocation)\PublicAPI\V21\net48\Siemens.Engineering.WinCCUnified.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Core ohne Siemens-Referenzen; BildfensterExplorer.Core.dll steht in Config.xml unter AdditionalAssemblies. -->
+    <ProjectReference Include="..\BildfensterExplorer.Core\BildfensterExplorer.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Config.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

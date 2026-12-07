@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Debug TIA Portal Add-In": {
+      "commandName": "Executable",
+      "executablePath": "$(TiaPortalLocation)\\bin\\PublicAPI\\AddIn\\EasyAddIn\\Siemens.Engineering.AddIn.DebugStarter.exe",
+      "commandLineArgs": "$(ProjectDir)$(OutDir)BildfensterExplorer.AddIn.addin"
+    }
+  }
+}
