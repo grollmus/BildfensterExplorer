@@ -6,6 +6,9 @@
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
     <RootNamespace>BildfensterExplorer.Core</RootNamespace>
+    <Company>Grollmus München GmbH</Company>
+    <Authors>Grollmus München GmbH</Authors>
+    <Copyright>Copyright © 2026 Grollmus München GmbH</Copyright>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>

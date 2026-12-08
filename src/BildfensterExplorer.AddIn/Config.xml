@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
 <PackageConfiguration xmlns="http://www.siemens.com/automation/Openness/AddIn/Publisher/V21">
-  <Author>Christian Neukirchinger</Author>
+  <Author>Grollmus München GmbH</Author>
   <Description>Analysiert die Bildstruktur eines WinCC-Unified-Geraets und erzeugt einen HTML-Bericht mit Unified-Pfaden.</Description>
   <AddInVersion>V0.1</AddInVersion>
   <Product>

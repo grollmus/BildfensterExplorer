@@ -4,8 +4,9 @@
     <AssemblyName>BildfensterExplorer.AddIn</AssemblyName>
     <TargetFramework>net48</TargetFramework>
     <Product>BildfensterExplorer.AddIn</Product>
-    <Copyright>Copyright © 2026</Copyright>
-    <Company></Company>
+    <Copyright>Copyright © 2026 Grollmus München GmbH</Copyright>
+    <Company>Grollmus München GmbH</Company>
+    <Authors>Grollmus München GmbH</Authors>
     <Description></Description>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
