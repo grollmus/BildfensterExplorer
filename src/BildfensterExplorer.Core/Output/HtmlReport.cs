@@ -62,7 +62,7 @@ namespace BildfensterExplorer.Core.Output
             sb.Append("<input id=\"q\" type=\"search\" placeholder=\"Suchen (Enter = nächster Treffer)\" autocomplete=\"off\"> <span id=\"qc\"></span>\n");
             sb.Append("<label><input id=\"showObj\" type=\"checkbox\" checked> Objekte anzeigen</label>\n");
             sb.Append("<span class=\"legend\"><span class=\"lg screen\">Bild</span><span class=\"lg win\">Bildfenster</span>")
-              .Append("<span class=\"lg obj\">Objekt</span><span class=\"lg fp\">Faceplate</span><span class=\"lg win dyn\">dynamisch</span></span>\n");
+              .Append("<span class=\"lg obj\">Objekt</span><span class=\"lg fp\">Faceplate</span><span class=\"lg win dyn\">dynamisch</span><span class=\"lg alt\">per ChangeScreen</span></span>\n");
             sb.Append("</div>\n");
             sb.Append("<div id=\"details\" class=\"details\"><span class=\"hint\">Knoten anklicken: Pfade, Skriptbeispiel und relativer Pfad. ")
               .Append("„Als Bezug“ legt fest, von wo aus relative Pfade berechnet werden (Ort des Skripts).</span></div>\n");
@@ -98,6 +98,8 @@ namespace BildfensterExplorer.Core.Output
             public string Name;
             public ScreenModel Screen;
             public bool IsStart;
+            /// <summary>Wird per ChangeScreen ins oberste Bildfenster geladen (ab dem Startbild erreichbar).</summary>
+            public bool IsNavTarget;
             public ScreenStructure Structure;
         }
 
@@ -113,10 +115,12 @@ namespace BildfensterExplorer.Core.Output
             var total = start.Nodes.Count;
 
             var wanted = string.IsNullOrWhiteSpace(selectedRoot) ? null : selectedRoot.Trim();
-            foreach (var name in StructureBuilder.RootCandidates(model))
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(model.StartScreen)) seen.Add(model.StartScreen.Trim());
+
+            View Add(string name, bool navTarget)
             {
-                if (string.Equals(name, model.StartScreen?.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
-                var v = new View { Name = name, Screen = Lookup(name) };
+                var v = new View { Name = name, Screen = Lookup(name), IsNavTarget = navTarget };
                 var isWanted = string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase);
                 if (total < maxTotalNodes || isWanted)
                 {
@@ -124,6 +128,25 @@ namespace BildfensterExplorer.Core.Output
                     total += v.Structure.Nodes.Count;
                 }
                 views.Add(v);
+                return v;
+            }
+
+            // Zuerst Bilder, die per ChangeScreen ins oberste Bildfenster geladen werden (transitiv ab dem Startbild)
+            var queue = new Queue<ScreenStructure>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                foreach (var t in queue.Dequeue().TopLevelTargets)
+                {
+                    if (!seen.Add(t.ScreenName)) continue;
+                    var v = Add(t.ScreenName, true);
+                    if (v.Structure != null) queue.Enqueue(v.Structure);
+                }
+            }
+
+            foreach (var name in StructureBuilder.RootCandidates(model))
+            {
+                if (seen.Add(name)) Add(name, false);
             }
 
             selected = 0;
@@ -163,8 +186,15 @@ namespace BildfensterExplorer.Core.Output
             }
 
             Option(0);
-            var layout = Enumerable.Range(1, views.Count - 1).Where(i => StructureBuilder.HasWindows(views[i].Screen)).ToList();
-            var rest = Enumerable.Range(1, views.Count - 1).Where(i => !StructureBuilder.HasWindows(views[i].Screen)).ToList();
+            var nav = Enumerable.Range(1, views.Count - 1).Where(i => views[i].IsNavTarget).ToList();
+            var layout = Enumerable.Range(1, views.Count - 1).Where(i => !views[i].IsNavTarget && StructureBuilder.HasWindows(views[i].Screen)).ToList();
+            var rest = Enumerable.Range(1, views.Count - 1).Where(i => !views[i].IsNavTarget && !StructureBuilder.HasWindows(views[i].Screen)).ToList();
+            if (nav.Count > 0)
+            {
+                sb.Append("<optgroup label=\"Per ChangeScreen ins oberste Bildfenster\">");
+                nav.ForEach(Option);
+                sb.Append("</optgroup>");
+            }
             if (layout.Count > 0)
             {
                 sb.Append("<optgroup label=\"Bilder mit Bildfenstern\">");
@@ -187,6 +217,8 @@ namespace BildfensterExplorer.Core.Output
 
             sb.Append("<div class=\"stats\">Wurzel: <b>").Append(E(string.IsNullOrWhiteSpace(structure.RootScreenName) ? "–" : structure.RootScreenName)).Append("</b>");
             sb.Append(" · Bild-Instanzen: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.Screen)));
+            var viaCs = nodes.Count(n => n.Kind == NodeKind.Screen && n.ViaChangeScreen);
+            if (viaCs > 0) sb.Append(" (davon per ChangeScreen: ").Append(Count(viaCs)).Append(')');
             sb.Append(" · Bildfenster: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.ScreenWindow)));
             sb.Append(" · Objekte: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.Object || n.Kind == NodeKind.Faceplate)));
             sb.Append("</div>\n");
@@ -196,6 +228,12 @@ namespace BildfensterExplorer.Core.Output
                 if (!string.IsNullOrWhiteSpace(model.StartScreen)) sb.Append(" („").Append(E(model.StartScreen)).Append("“)");
                 sb.Append(". Die Pfade gelten, solange „").Append(E(structure.Root.Name))
                   .Append("“ im obersten Bildfenster (<code>~/</code>) angezeigt wird.</p>\n");
+            }
+            if (structure.TopLevelTargets.Count > 0)
+            {
+                sb.Append("<div class=\"nav\"><b>Bildwechsel ins oberste Bildfenster</b> (Klick zeigt das Bild als Wurzel):<ul>");
+                foreach (var t in structure.TopLevelTargets) RenderTarget(sb, t, rootIndex, null);
+                sb.Append("</ul></div>\n");
             }
 
             // Baum
@@ -216,13 +254,22 @@ namespace BildfensterExplorer.Core.Output
             RenderFindings(sb, infos, "info");
             sb.Append("</section>\n");
 
+            if (structure.Popups.Count > 0)
+            {
+                sb.Append("<section class=\"findings\">\n<h2>Popups (").Append(Count(structure.Popups.Count)).Append(")</h2>\n")
+                  .Append("<p class=\"hint\">Per <code>OpenScreenInPopup</code> bzw. Pfad <code>/Name</code> geöffnete Bilder. ")
+                  .Append("Objekte darin werden über <code>/Popupname/Objekt</code> adressiert.</p>\n<ul>");
+                foreach (var t in structure.Popups) RenderTarget(sb, t, rootIndex, t.Popup);
+                sb.Append("</ul>\n</section>\n");
+            }
+
             if (structure.UnreachableScreens.Count > 0)
             {
-                sb.Append("<section class=\"findings\">\n<h2>Nicht über Bildfenster erreichbare Bilder (")
+                sb.Append("<section class=\"findings\">\n<h2>Nicht erreichbare Bilder (")
                   .Append(Count(structure.UnreachableScreens.Count)).Append(")</h2>\n")
-                  .Append("<p class=\"hint\">Diese Bilder sind ausgehend von „").Append(E(structure.RootScreenName ?? "–"))
-                  .Append("“ in keinem statisch projektierten Bildfenster eingetragen – ")
-                  .Append("z. B. Popups, per <code>ChangeScreen</code> geladene Bilder oder ungenutzte Bilder. ")
+                  .Append("<p class=\"hint\">Diese Bilder werden ausgehend von „").Append(E(structure.RootScreenName ?? "–"))
+                  .Append("“ weder in einem Bildfenster angezeigt noch per Bildwechsel aus einem Ereignisskript geladen – ")
+                  .Append("z. B. Bildwechsel aus Skriptfunktionen, berechnete Bildnamen oder ungenutzte Bilder. ")
                   .Append("Klick auf ein Bild macht es zur Wurzel.</p>\n<ul class=\"unreach\">");
                 foreach (var s in structure.UnreachableScreens)
                 {
@@ -268,8 +315,8 @@ namespace BildfensterExplorer.Core.Output
         {
             var pad = new string(' ', indent);
             sb.Append(pad).Append("<div class=\"branch\">");
-            sb.Append("<div class=\"node screen\" data-id=\"").Append(screen.Id).Append("\" title=\"")
-              .Append(E(ScreenTitle(screen))).Append("\"><span class=\"nm\">").Append(E(screen.Name)).Append("</span>")
+            sb.Append("<div class=\"node screen").Append(screen.ViaChangeScreen ? " alt" : "").Append("\" data-id=\"").Append(screen.Id).Append("\" title=\"")
+              .Append(E(Info(screen))).Append("\"><span class=\"nm\">").Append(E(screen.Name)).Append("</span>")
               .Append(CopyButton(screen)).Append("</div>");
 
             var children = screen.Children;
@@ -300,13 +347,52 @@ namespace BildfensterExplorer.Core.Output
             sb.Append(CopyButton(win)).Append("</div></div>");
 
             var shown = win.DisplayedScreen;
-            if (shown != null)
+            var alternatives = win.AlternativeScreens.ToList();
+            if (alternatives.Count == 0)
             {
-                sb.Append('\n');
-                RenderBranch(sb, shown, indent);
+                if (shown != null)
+                {
+                    sb.Append('\n');
+                    RenderBranch(sb, shown, indent);
+                }
+                else RenderGhost(sb, win);
                 return;
             }
 
+            // Projektiertes Bild und per ChangeScreen geladene Bilder untereinander
+            var pad = new string(' ', indent);
+            sb.Append('\n').Append(pad).Append("<div class=\"alts\">\n");
+            sb.Append(pad).Append(" <div class=\"ai\">");
+            if (shown != null) RenderBranch(sb, shown, indent + 2);
+            else RenderGhost(sb, win);
+            sb.Append("</div>\n");
+            foreach (var a in alternatives)
+            {
+                sb.Append(pad).Append(" <div class=\"ai alt\"><span class=\"via\" title=\"").Append(E(Origins(a)))
+                  .Append("\">↪ ChangeScreen</span>");
+                RenderBranch(sb, a, indent + 2);
+                sb.Append("</div>\n");
+            }
+            sb.Append(pad).Append("</div>");
+        }
+
+        private static void RenderTarget(StringBuilder sb, NavigationTarget t, Dictionary<string, int> rootIndex, string popup)
+        {
+            sb.Append("<li>");
+            if (popup != null) sb.Append("<code>/").Append(E(popup)).Append("</code> ← ");
+            var link = rootIndex.TryGetValue(t.ScreenName ?? "", out var vi);
+            if (link) sb.Append("<a href=\"#\" data-root=\"").Append(vi).Append("\">");
+            sb.Append(E(t.ScreenName));
+            if (link) sb.Append("</a>");
+            if (t.Origins.Count > 0) sb.Append(" <span class=\"grp\">aus ").Append(E(string.Join("; ", t.Origins))).Append("</span>");
+            sb.Append("</li>");
+        }
+
+        private static string Origins(TreeNode screen) =>
+            screen.Origins.Count == 0 ? "" : "per ChangeScreen aus: " + string.Join("; ", screen.Origins);
+
+        private static void RenderGhost(StringBuilder sb, TreeNode win)
+        {
             // Platzhalter, wenn kein Bild aufgelöst wurde
             switch (win.Status)
             {
@@ -368,7 +454,7 @@ namespace BildfensterExplorer.Core.Output
             switch (n.Kind)
             {
                 case NodeKind.Screen:
-                    return ScreenTitle(n);
+                    return n.ViaChangeScreen ? ScreenTitle(n) + " – " + Origins(n) : ScreenTitle(n);
                 case NodeKind.ScreenWindow:
                     var s = "Bildfenster, Bild: " + (string.IsNullOrWhiteSpace(n.ScreenName) ? "–" : n.ScreenName);
                     if (n.IsDynamic)
@@ -403,7 +489,7 @@ namespace BildfensterExplorer.Core.Output
         /// <summary>HTML-Escape für Text und Attributwerte.</summary>
         internal static string E(string s) => WebUtility.HtmlEncode(s ?? string.Empty);
 
-        private const string Css = @":root{--line:#6f98aa;--screen:#a9c9d6;--screenB:#4f8399;--win:#e9f4f8;--winB:#6f98aa;--obj:#fff;--txt:#1d2b33;--warn:#b3261e;--dyn:#b26a00}
+        private const string Css = @":root{--line:#6f98aa;--screen:#a9c9d6;--screenB:#4f8399;--win:#e9f4f8;--winB:#6f98aa;--obj:#fff;--txt:#1d2b33;--warn:#b3261e;--dyn:#b26a00;--alt:#2e7d32}
 *{box-sizing:border-box}
 body{margin:0;font:13px/1.35 'Segoe UI',Arial,sans-serif;color:var(--txt);background:#f6f8f9}
 header{padding:12px 16px 6px;background:#fff;border-bottom:1px solid #d5dde1}
@@ -461,6 +547,16 @@ body.noobj .co{display:none}
 .stats{padding:8px 16px 0;color:#52636b}
 .rootnote{margin:6px 16px 0;padding:6px 10px;background:#fff8e1;border:1px solid #e6c46a;color:#5d4a00}
 #root{max-width:320px;padding:3px 4px}
+.nav{margin:6px 16px 0;padding:6px 10px;background:#e8f5e9;border:1px solid #9cc9a0}
+.nav ul{margin:2px 0;padding-left:18px}.nav a{color:#1b5e20;font-weight:600}
+.alts{position:relative;display:flex;flex-direction:column;gap:8px}
+.alts::before{content:'';position:absolute;left:0;top:28px;bottom:14px;border-left:1px dashed var(--alt)}
+.ai{display:flex;align-items:flex-start}
+.ai.alt{position:relative;padding-left:12px}
+.ai.alt::before{content:'';position:absolute;left:0;top:14px;width:10px;border-top:1px dashed var(--alt)}
+.via{display:inline-flex;align-items:center;height:28px;margin-right:4px;font-size:11px;color:var(--alt);white-space:nowrap}
+.node.screen.alt{background:#e6f2e8;border-style:dashed;border-color:var(--alt)}
+.lg.alt{background:#e6f2e8;border-style:dashed;border-color:var(--alt)}
 #toast{position:fixed;right:16px;bottom:16px;padding:8px 12px;background:#263238;color:#fff;border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:70vw;word-break:break-all}
 #toast.on{opacity:.95}
 ";

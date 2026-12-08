@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
 using System.Linq;
+using BildfensterExplorer.Core.Scripts;
 using BildfensterExplorer.Core.Model;
 using Siemens.Engineering;
 using Siemens.Engineering.HmiUnified;
+using Siemens.Engineering.HmiUnified.UI;
 using Siemens.Engineering.HmiUnified.UI.Base;
 using Siemens.Engineering.HmiUnified.UI.Controls;
 using Siemens.Engineering.HmiUnified.UI.Dynamization;
+using Siemens.Engineering.HmiUnified.UI.Dynamization.Script;
+using Siemens.Engineering.HmiUnified.UI.Events;
 using Siemens.Engineering.HmiUnified.UI.ScreenGroup;
 using Siemens.Engineering.HmiUnified.UI.Screens;
 using Siemens.Engineering.HW;
@@ -79,7 +84,7 @@ namespace BildfensterExplorer.AddIn
                 if (access.IsCancellationRequested) return null;
                 // Kein access.Text-Update: Bei TIA.ReadOnly wirft der Setter
                 // "The operation is not permitted in a read-only context" (in TIA V21 so beobachtet).
-                model.Screens.Add(ReadScreen(screens[i].Key, screens[i].Value));
+                model.Screens.Add(ReadScreen(screens[i].Key, screens[i].Value, model.ReadIssues));
             }
             return model;
         }
@@ -90,9 +95,10 @@ namespace BildfensterExplorer.AddIn
             foreach (HmiScreenGroup sub in group.Groups) CollectGroup(sub, path + "/" + sub.Name, screens);
         }
 
-        private static ScreenModel ReadScreen(HmiScreen screen, string groupPath)
+        private static ScreenModel ReadScreen(HmiScreen screen, string groupPath, List<string> issues)
         {
             var result = new ScreenModel { Name = screen.Name, GroupPath = groupPath };
+            ReadCalls(screen, null, result, issues);
             foreach (HmiScreenItemBase item in screen.ScreenItems)
             {
                 var model = new ScreenItemModel { Name = item.Name, TypeName = item.GetType().Name, Kind = ScreenItemKind.Object };
@@ -117,8 +123,48 @@ namespace BildfensterExplorer.AddIn
                         break;
                 }
                 result.Items.Add(model);
+                ReadCalls(item, item.Name, result, issues);
             }
             return result;
+        }
+
+        /// <summary>
+        /// Bildwechsel-Aufrufe aus den Ereignisskripten eines Bildes bzw. Bildobjekts.
+        /// <c>EventHandlers</c> hat je Objekttyp eine eigene Composition (z. B. HmiButtonEventHandlerComposition) ohne
+        /// gemeinsame Basis; daher per Reflection. Die Elemente haben <c>EventType</c> (Enum) und <c>Script</c> (<see cref="IHmiScript"/>),
+        /// per Reflection in V21 geprüft. <c>PropertyEventHandlers</c> (Eigenschaftsänderung) ist in <see cref="UIBase"/> typisiert.
+        /// </summary>
+        private static void ReadCalls(object owner, string source, ScreenModel result, List<string> issues)
+        {
+            try
+            {
+                if (owner.GetType().GetProperty("EventHandlers")?.GetValue(owner, null) is IEnumerable handlers)
+                {
+                    foreach (var h in handlers)
+                    {
+                        var t = h.GetType();
+                        var ev = t.GetProperty("EventType")?.GetValue(h, null)?.ToString();
+                        AddCalls(t.GetProperty("Script")?.GetValue(h, null) as IHmiScript, source, ev, result);
+                    }
+                }
+                if (owner is UIBase ui)
+                {
+                    foreach (PropertyEventHandler h in ui.PropertyEventHandlers)
+                        AddCalls(h.Script, source, h.PropertyName + ":" + h.EventType, result);
+                }
+            }
+            catch (Exception ex)
+            {
+                var inner = ex is System.Reflection.TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+                issues.Add($"Skripte von \"{result.Name}{(source == null ? "" : " / " + source)}\" nicht lesbar: {inner.GetType().Name}: {inner.Message}");
+            }
+        }
+
+        private static void AddCalls(IHmiScript script, string source, string eventName, ScreenModel result)
+        {
+            if (script == null) return;
+            result.Calls.AddRange(ScreenCallParser.Parse(script.ScriptCode, source, eventName));
+            result.Calls.AddRange(ScreenCallParser.Parse(script.GlobalDefinitionAreaScriptCode, source, eventName + " (global)"));
         }
 
         /// <summary>Dynamisierung der Bild-Eigenschaft eines Bildfensters, sonst null.</summary>

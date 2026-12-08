@@ -40,8 +40,14 @@ docs/
 Per Reflection geprüft (V21): `HmiScreenWindow.Screen` und `.ScreenName` sind beide `String`;
 `HmiFaceplateContainer.ContainedType` (`String`, aus `HmiContainerBase`); `DynamizationType` = None, Tag, Script,
 ResourceList, Flashing, Expression, TagParameter; `HmiScreenItemBase.Dynamizations` (aus `UIBase`).
-Offen (`// VERIFY` in `UnifiedReader.cs`): Unterschied `Screen`/`ScreenName` in der Praxis; Wert von
-`DynamizationBase.PropertyName` für die Bild-Eigenschaft ("Screen" oder "ScreenName").
+Ereignisse: `EventHandlers` hat je Objekttyp eine eigene Composition ohne gemeinsame Basis (→ Reflection);
+Elemente haben `.EventType` (Enum) und `.Script` (`IHmiScript`: `ScriptCode`, `GlobalDefinitionAreaScriptCode`).
+`UIBase.PropertyEventHandlers` → `PropertyEventHandler` (`.PropertyName`, `.EventType` Change/QualityCodeChange, `.Script`)
+ist typisiert; `HmiScreen` und `HmiScreenItemBase` erben von `UIBase`.
+Offen (`// VERIFY`): Unterschied `Screen`/`ScreenName` in der Praxis; Wert von
+`DynamizationBase.PropertyName` für die Bild-Eigenschaft ("Screen" oder "ScreenName") (beide `UnifiedReader.cs`);
+`ChangeScreen` ohne Pfad/`null` = eigenes Bildfenster? (`StructureBuilder.Navigation.cs`);
+Argumentreihenfolge `OpenScreenInPopup(popupName, screenName, …)` (`ScreenCallParser.cs`).
 
 ## Bauen / Testen
 - `dotnet test` (Root) – Core-Tests; schreibt Beispielberichte nach `tests/…/bin/Debug/net11.0/berichte/`.

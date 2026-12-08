@@ -93,8 +93,32 @@ namespace BildfensterExplorer.Core.Tree
         /// </summary>
         public int WindowDepth { get; internal set; }
 
-        /// <summary>Bildfenster: angezeigte Bild-Instanz (oder null).</summary>
-        public TreeNode DisplayedScreen => Kind == NodeKind.ScreenWindow && _children.Count > 0 ? _children[0] : null;
+        /// <summary>Bildfenster: projektierte (statisch angezeigte) Bild-Instanz (oder null).</summary>
+        public TreeNode DisplayedScreen
+        {
+            get
+            {
+                if (Kind != NodeKind.ScreenWindow) return null;
+                foreach (var c in _children) if (!c.ViaChangeScreen) return c;
+                return null;
+            }
+        }
+
+        /// <summary>Bildfenster: Bild-Instanzen, die per ChangeScreen in dieses Bildfenster geladen werden.</summary>
+        public IEnumerable<TreeNode> AlternativeScreens
+        {
+            get
+            {
+                if (Kind != NodeKind.ScreenWindow) yield break;
+                foreach (var c in _children) if (c.ViaChangeScreen) yield return c;
+            }
+        }
+
+        /// <summary>Bild: wird nicht statisch, sondern per ChangeScreen in das übergeordnete Bildfenster geladen.</summary>
+        public bool ViaChangeScreen { get; internal set; }
+
+        /// <summary>Bild per ChangeScreen: Herkunft der Aufrufe, z. B. "NAVIGATION / Button_1 (Tapped)".</summary>
+        public List<string> Origins { get; } = new List<string>();
 
         public override string ToString() => Kind + ":" + Name;
     }

@@ -10,7 +10,7 @@ namespace BildfensterExplorer.Core.Model
     public sealed class HmiDeviceModel
     {
         /// <summary>Format-Version des JSON-Exports.</summary>
-        public int SchemaVersion { get; set; } = 1;
+        public int SchemaVersion { get; set; } = 2;
 
         /// <summary>Name des Geräts bzw. der HMI-Software (nur zur Anzeige).</summary>
         public string DeviceName { get; set; }
@@ -23,6 +23,9 @@ namespace BildfensterExplorer.Core.Model
 
         /// <summary>Alle Bilder des Geräts inkl. der Bilder aus Bildgruppen.</summary>
         public List<ScreenModel> Screens { get; set; } = new List<ScreenModel>();
+
+        /// <summary>Probleme beim Lesen aus TIA, die die Analyse nicht abbrechen (z. B. nicht lesbare Skripte).</summary>
+        public List<string> ReadIssues { get; set; } = new List<string>();
     }
 
     /// <summary>Ein Bild (<c>HmiScreen</c>).</summary>
@@ -35,6 +38,38 @@ namespace BildfensterExplorer.Core.Model
 
         /// <summary>Bildobjekte in der Reihenfolge aus TIA.</summary>
         public List<ScreenItemModel> Items { get; set; } = new List<ScreenItemModel>();
+
+        /// <summary>
+        /// Bildwechsel-Aufrufe (ChangeScreen, OpenScreenInPopup …) aus den Ereignisskripten des Bildes und seiner Objekte.
+        /// </summary>
+        public List<ScreenCallModel> Calls { get; set; } = new List<ScreenCallModel>();
+    }
+
+    /// <summary>Ein Systemfunktionsaufruf zum Bildwechsel in einem Ereignisskript.</summary>
+    public sealed class ScreenCallModel
+    {
+        /// <summary>Objekt, an dem das Ereignis projektiert ist; leer = das Bild selbst.</summary>
+        public string Source { get; set; }
+
+        /// <summary>Ereignis, z. B. "Tapped", "Loaded" oder "ProcessValue:Change".</summary>
+        public string Event { get; set; }
+
+        /// <summary>Funktionsname, z. B. "ChangeScreen", "ChangeScreenByNumber", "OpenScreenInPopup".</summary>
+        public string Function { get; set; }
+
+        /// <summary>Bildname als Literal; null, wenn er im Skript berechnet wird.</summary>
+        public string Screen { get; set; }
+
+        /// <summary>
+        /// ChangeScreen: Bildfensterpfad; OpenScreenInPopup: Popup-Name. null = Argument fehlt bzw. null.
+        /// </summary>
+        public string Window { get; set; }
+
+        /// <summary>Das Bildfenster-/Popup-Argument ist kein Literal (berechnet).</summary>
+        public bool WindowComputed { get; set; }
+
+        /// <summary>Aufruftext aus dem Skript (gekürzt), zur Anzeige.</summary>
+        public string Code { get; set; }
     }
 
     /// <summary>Art eines Bildobjekts, soweit für die Bildstruktur relevant.</summary>

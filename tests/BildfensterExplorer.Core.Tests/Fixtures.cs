@@ -42,6 +42,13 @@ internal static class Fixtures
     public static ScreenItemModel Faceplate(string name, string containedType) =>
         new() { Name = name, Kind = ScreenItemKind.FaceplateContainer, TypeName = "HmiFaceplateContainer", ContainedType = containedType };
 
+    /// <summary>Fügt dem Bild einen Bildwechsel-Aufruf hinzu, so wie ihn der Parser aus dem Skript liest.</summary>
+    public static ScreenModel Calls(this ScreenModel screen, string source, string script, string eventName = "Tapped")
+    {
+        screen.Calls.AddRange(Scripts.ScreenCallParser.Parse(script, source, eventName));
+        return screen;
+    }
+
     public static HmiDeviceModel Device(string start, params ScreenModel[] screens) =>
         new() { DeviceName = "HMI_Test", StartScreen = start, Screens = screens.ToList() };
 }

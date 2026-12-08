@@ -35,7 +35,7 @@ public class JsonExportTests
         Assert.Contains("\"startScreen\": \"Main\"", json);
         Assert.DoesNotContain("<", json);
         using var doc = JsonDocument.Parse(json);
-        Assert.Equal(1, doc.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(2, doc.RootElement.GetProperty("schemaVersion").GetInt32());
     }
 
     [Fact]

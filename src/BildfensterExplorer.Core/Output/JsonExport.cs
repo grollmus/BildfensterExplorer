@@ -47,9 +47,33 @@ namespace BildfensterExplorer.Core.Output
                     w.EndObject();
                 }
                 w.EndArray();
+                if (s.Calls != null && s.Calls.Count > 0)
+                {
+                    w.BeginArrayProperty("calls");
+                    foreach (var c in s.Calls)
+                    {
+                        if (c == null) continue;
+                        w.BeginObject(compact: true);
+                        w.Property("source", c.Source);
+                        w.Property("event", c.Event);
+                        w.Property("function", c.Function);
+                        w.Property("screen", c.Screen);
+                        w.Property("window", c.Window);
+                        if (c.WindowComputed) w.Property("windowComputed", true);
+                        w.Property("code", c.Code);
+                        w.EndObject();
+                    }
+                    w.EndArray();
+                }
                 w.EndObject();
             }
             w.EndArray();
+            if (model.ReadIssues != null && model.ReadIssues.Count > 0)
+            {
+                w.BeginArrayProperty("readIssues");
+                foreach (var issue in model.ReadIssues) w.Value(issue);
+                w.EndArray();
+            }
             w.EndObject();
             return w.ToString();
         }
@@ -97,6 +121,12 @@ namespace BildfensterExplorer.Core.Output
         {
             Name(name);
             _sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        }
+
+        public void Value(string value)
+        {
+            BeforeValue();
+            _sb.Append(value == null ? "null" : Quote(value));
         }
 
         public override string ToString() => _sb.ToString();

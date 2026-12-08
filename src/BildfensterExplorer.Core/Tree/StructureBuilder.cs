@@ -8,7 +8,7 @@ namespace BildfensterExplorer.Core.Tree
     /// <summary>
     /// Baut aus dem Rohmodell den Instanzbaum: Startbild → Bildfenster → angezeigtes Bild → …
     /// </summary>
-    public static class StructureBuilder
+    public static partial class StructureBuilder
     {
         /// <summary>WinCC Unified erlaubt höchstens 14 kaskadierte Bildfenster.</summary>
         public const int DefaultMaxWindowDepth = 14;
@@ -51,20 +51,30 @@ namespace BildfensterExplorer.Core.Tree
                 root.GroupPath = start.GroupPath;
                 root.WindowDepth = 0;
                 ctx.Reached.Add(start);
+                ctx.Root = root;
                 ExpandScreen(ctx, root, start, new List<string> { start.Name });
+                Navigation.Apply(ctx);
             }
 
+            foreach (var issue in model.ReadIssues ?? new List<string>())
+                ctx.Findings.Add(new Finding(FindingKind.ReadIssue, "Beim Lesen aus TIA: " + issue));
+
+            var outside = new HashSet<ScreenModel>(ctx.TopLevel.Values.Concat(ctx.PopupScreens));
             var unreachable = (model.Screens ?? new List<ScreenModel>())
-                .Where(s => s != null && !ctx.Reached.Contains(s))
+                .Where(s => s != null && !ctx.Reached.Contains(s) && !outside.Contains(s))
                 .ToList();
             var from = isStart ? "" : $" ausgehend von \"{root?.Name ?? rootScreen}\"";
             foreach (var s in unreachable)
             {
                 ctx.Findings.Add(new Finding(FindingKind.UnreachableScreen,
-                    $"Bild \"{s.Name}\" wird{from} in keinem statisch projektierten Bildfenster angezeigt."));
+                    $"Bild \"{s.Name}\" wird{from} weder in einem Bildfenster angezeigt noch per Bildwechsel geladen."));
             }
 
-            return new ScreenStructure(model, root?.Name ?? rootScreen, isStart, root, ctx.Nodes, ctx.Findings, unreachable, maxWindowDepth);
+            return new ScreenStructure(model, root?.Name ?? rootScreen, isStart, root, ctx.Nodes, ctx.Findings, unreachable, maxWindowDepth)
+            {
+                TopLevelTargets = ctx.TopLevelTargets,
+                Popups = ctx.PopupTargets,
+            };
         }
 
         /// <summary>
@@ -95,6 +105,7 @@ namespace BildfensterExplorer.Core.Tree
 
         private static void ExpandScreen(Context ctx, TreeNode screenNode, ScreenModel screen, List<string> ancestorScreens)
         {
+            ctx.ScreenOf[screenNode] = screen;
             foreach (var item in screen.Items ?? Enumerable.Empty<ScreenItemModel>())
             {
                 if (item == null) continue;
@@ -211,6 +222,29 @@ namespace BildfensterExplorer.Core.Tree
             public List<Finding> Findings { get; } = new List<Finding>();
 
             public HashSet<ScreenModel> Reached { get; } = new HashSet<ScreenModel>();
+
+            public TreeNode Root { get; set; }
+
+            /// <summary>Bild-Instanz → Bild im Modell.</summary>
+            public Dictionary<TreeNode, ScreenModel> ScreenOf { get; } = new Dictionary<TreeNode, ScreenModel>();
+
+            /// <summary>Per ChangeScreen ins oberste Bildfenster geladene Bilder (Name → Bild).</summary>
+            public Dictionary<string, ScreenModel> TopLevel { get; } = new Dictionary<string, ScreenModel>(StringComparer.OrdinalIgnoreCase);
+
+            public List<NavigationTarget> TopLevelTargets { get; } = new List<NavigationTarget>();
+
+            public HashSet<ScreenModel> PopupScreens { get; } = new HashSet<ScreenModel>();
+
+            public List<NavigationTarget> PopupTargets { get; } = new List<NavigationTarget>();
+
+            /// <summary>Bereits gemeldete Hinweistexte (Bildwechsel-Hinweise je Instanz nicht mehrfach melden).</summary>
+            public HashSet<string> Reported { get; } = new HashSet<string>();
+
+            /// <param name="key">Schlüssel für die Doppelerkennung; Standard = Meldungstext.</param>
+            public void Report(FindingKind kind, string message, TreeNode node = null, string key = null)
+            {
+                if (Reported.Add(kind + "|" + (key ?? message))) Findings.Add(new Finding(kind, message, node));
+            }
 
             public bool TryGetScreen(string name, out ScreenModel screen) =>
                 _screens.TryGetValue(name?.Trim() ?? string.Empty, out screen);

@@ -119,7 +119,7 @@ public class HtmlReportTests
         Assert.Contains("Nix ?", html);
         Assert.Contains("class=\"node fp\"", html);
         Assert.Contains("<span class=\"ty\">fpMotor</span>", html);
-        Assert.Contains("Nicht über Bildfenster erreichbare Bilder (1)", html);
+        Assert.Contains("Nicht erreichbare Bilder (1)", html);
         Assert.Matches("<li><a href=\"#\" data-root=\"\\d+\">Popup_Info</a></li>", html);
         foreach (var f in s.Findings.Where(f => f.Node != null))
             Assert.Contains($"data-goto=\"{f.Node.Id}\"", html);
