@@ -76,6 +76,8 @@ Führe aus und berichte das Ergebnis:
   der Publisher lehnt das ab). Nur `TiaPortal` als Member.
 - Zugriffe in `using (var ea = tiaPortal.ExclusiveAccess("Text")) { … }`; Schreibzugriffe zusätzlich in
   `ea.Transaction(project, "Text")`.
+  Bei `TIA.ReadOnly` den Text nur im Konstruktor übergeben: der Setter `ea.Text = …` wirft
+  „The operation is not permitted in a read-only context“ (V21 beobachtet).
 - Lange Arbeiten nicht im UI-Thread; nie ein Projekt aus dem Add-In schließen.
 - Prozesse nur über `Siemens.Engineering.AddIn.Utilities` starten (`ProcessStartPermission`).
 - Keine nativen Assemblies; zusätzliche Assemblies in Config.xml unter `AdditionalAssemblies` aufnehmen.

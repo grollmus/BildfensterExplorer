@@ -77,7 +77,8 @@ namespace BildfensterExplorer.AddIn
             for (var i = 0; i < screens.Count; i++)
             {
                 if (access.IsCancellationRequested) return null;
-                access.Text = $"Bildfenster-Explorer: Bild {i + 1} von {screens.Count} – {screens[i].Key.Name}";
+                // Kein access.Text-Update: Bei TIA.ReadOnly wirft der Setter
+                // "The operation is not permitted in a read-only context" (in TIA V21 so beobachtet).
                 model.Screens.Add(ReadScreen(screens[i].Key, screens[i].Value));
             }
             return model;

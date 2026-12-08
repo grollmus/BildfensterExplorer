@@ -69,5 +69,6 @@ Alles, was nicht in dieser Tabelle oder der XML-Doku belegt ist: `// VERIFY:` un
 ## Regeln
 - Berechtigung `TIA.ReadOnly`. Weitere Berechtigungen in `Config.xml` nur nach Rückfrage.
 - Keine Engineering-Objekte als Membervariablen, nur `TiaPortal`. Zugriffe in `ExclusiveAccess`.
+  Bei ReadOnly kein `ExclusiveAccess.Text = …` (wirft „not permitted in a read-only context“), Text nur im Konstruktor.
 - Kleine Schritte; nach jedem grünen Testlauf committen.
 - Am Ende jeder Aufgabe: Bericht nach Skill-Schritt 7 inkl. konkreter TIA-Testanleitung.
