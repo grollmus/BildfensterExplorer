@@ -10,8 +10,11 @@ description: TIA Portal Add-Ins (C#, .NET Framework 4.8) in VS Code anlegen, pro
 - **Rate keine Openness-API.** Typen und Properties nur verwenden, wenn sie in den Assemblies unter
   `<TIA>\PublicAPI\V<xx>\net48` belegt sind. **Erste Quelle sind die XML-Dokudateien neben den DLLs**
   (`Siemens.Engineering.<Bereich>.xml`): per `grep` nach `T:`/`P:`/`M:`-Einträgen suchen.
-  Typen von Properties stehen dort nicht: im Zweifel per Reflection auf die DLL oder im Objektbrowser prüfen.
+  Typen von Properties, Basistypen und Enum-Werte stehen dort nicht: per Reflection prüfen mit
+  [`reflect.ps1`](reflect.ps1) (lädt die DLLs nur zur Analyse, TIA muss nicht laufen):
+  `powershell -NoProfile -File .claude/skills/tia-addin/reflect.ps1 "<Typ1>,<Typ2>"`.
   Zweite Quelle sind Siemens-Beispiele. Sonst `// VERIFY:` kommentieren und den Nutzer fragen.
+  Belegte API-Fakten in CLAUDE.md festhalten (Tabelle „Belegte API“), damit sie nicht erneut gesucht werden.
 - Claude kann TIA Portal nicht bedienen. Alles, was ohne TIA testbar ist, gehört in ein eigenes
   Projekt ohne Siemens-Referenzen (Core) mit Unit-Tests. Die Add-In-Schicht bleibt dünn.
 - Minimalprinzip bei Berechtigungen: `TIA.ReadOnly`, wenn nichts geschrieben wird.
@@ -19,7 +22,10 @@ description: TIA Portal Add-Ins (C#, .NET Framework 4.8) in VS Code anlegen, pro
 
 ## 1. Umgebung prüfen (zuerst!)
 Führe aus und berichte das Ergebnis:
-- `dotnet --list-sdks` (aktuelles SDK nötig) und ob das .NET Framework 4.8 Developer Pack installiert ist
+- `dotnet --list-sdks` (aktuelles SDK nötig) und ob das .NET Framework 4.8 Developer Pack installiert ist.
+  Fehlt das Developer Pack, ist das kein Hindernis: Das SDK lädt die net48-Referenzassemblies automatisch per NuGet.
+- Welche Werkzeuge es gibt (Python/Node sind oft nicht installiert; PowerShell und Git Bash schon).
+  Für HTML-Ausgaben: ein Chromium-Browser für Headless-Prüfungen (siehe Abschnitt 5).
 - TIA-Installationspfad: Registry `HKLM\SOFTWARE\Siemens\Automation\_InstalledSW\TIAP<xx>\EditionMain`, Wert `Path`
 - Inhalt von `<TIA>\PublicAPI\V<xx>\` und `…\net48\` (welche Siemens.Engineering*.dll gibt es?)
 - Lage von `Siemens.Engineering.AddIn.Publisher.exe` und `Siemens.Engineering.AddIn.DebugStarter.exe`
@@ -52,14 +58,20 @@ Führe aus und berichte das Ergebnis:
 - Namespaces bleiben trotz neuer Assemblies: `Siemens.Engineering`, `Siemens.Engineering.AddIn`,
   `Siemens.Engineering.AddIn.Menu`, `Siemens.Engineering.HW`.
 - csproj-SDK: `Microsoft.NET.Sdk.WindowsDesktop` mit `UseWindowsForms`. Den TIA-Pfad liest der Build aus der
-  Registry (`TIAP21.1`); er lässt sich mit `/p:TiaPortalLocation=…` überschreiben.
+  Registry (`TIAP21` bzw. `TIAP21.1`, je nach `--TIAVersion`); er lässt sich mit `/p:TiaPortalLocation=…` überschreiben.
+- In der Vorlage `Company`, `Copyright` und in Config.xml `Author` gleich richtig setzen (der Autor erscheint in
+  der Task Card „Add-Ins“). Umlaute in Config.xml (UTF-8) verarbeitet der Publisher korrekt.
 - Versionswechsel: `Convert-AddInProject.ps1 <Projektordner> 21.1` (nur innerhalb von V21; aus V20 und älter nicht möglich).
 - Empfohlene Struktur:
   ```
   src/<Name>.AddIn/   (net48, Siemens-Referenzen, Config.xml)
-  src/<Name>.Core/    (netstandard2.0 oder net48, KEINE Siemens-Referenzen)
-  tests/<Name>.Core.Tests/ (xUnit) + tests/fixtures/
+  src/<Name>.Core/    (<TargetFrameworks>netstandard2.0;net48</TargetFrameworks>, KEINE Siemens-Referenzen)
+  tests/<Name>.Core.Tests/ (xUnit auf aktuellem .NET, z. B. net11.0) + tests/fixtures/
   ```
+  Core mit `InternalsVisibleTo` für das Testprojekt und `LangVersion` 10, damit net48 und Tests dieselbe Syntax nutzen.
+- Zwischen AddIn und Core ein neutrales, JSON-serialisierbares Modell (z. B. `HmiDeviceModel`) mit
+  `schemaVersion`. Der JSON-Export dient zugleich als Fixture-Quelle für Tests; bei Formatänderungen die
+  Version erhöhen und alte Fixtures weiter lesbar halten.
 
 ## 3. Programmierregeln (Siemens)
 - Provider (z. B. `ProjectTreeAddInProvider`) erhält `TiaPortal` im Konstruktor und liefert in
@@ -68,6 +80,9 @@ Führe aus und berichte das Ergebnis:
   welchem Objekt der Eintrag erscheint (z. B. `Device`, `Project`, `IEngineeringObject`).
   Bis zu drei Typen möglich (`AddActionItem<Project, Device>`). Ab V20 auch `AddActionItemWithIcon`,
   außerdem `AddActionItemWithCheckBox`.
+  Bewährt: `AddActionItem<IEngineeringObject>` und im Status-Callback per Typprüfung filtern
+  (z. B. `HmiSoftware`, `Device`, `DeviceItem` → Enabled, sonst Hidden). Die eigentliche Suche (z. B. HMI-Software
+  über `DeviceItem.GetService<SoftwareContainer>()`, rekursiv über `DeviceItems`) erst im Klick-Handler.
 - Meldungen: `m_TiaPortal.GetService<MessageBoxProvider>().ShowNotification(NotificationIcon.Information, titel, text)`.
 - Mehrsprachige Menüs: zweiter Konstruktor `(TiaPortal, CultureInfo)` im Provider; Ressourcen-Assemblies in
   Config.xml unter `AdditionalAssemblies`.
@@ -81,14 +96,36 @@ Führe aus und berichte das Ergebnis:
 - Lange Arbeiten nicht im UI-Thread; nie ein Projekt aus dem Add-In schließen.
 - Prozesse nur über `Siemens.Engineering.AddIn.Utilities` starten (`ProcessStartPermission`).
 - Keine nativen Assemblies; zusätzliche Assemblies in Config.xml unter `AdditionalAssemblies` aufnehmen.
-- Openness ist nicht threadsicher: alle Openness-Aufrufe aus einem Thread.
-- WinCC Unified: typisierte Properties bevorzugen; `SetAttribute` auf Unified-Objekten meiden (Absturzberichte).
-- WinCC Unified, Skripte: Ereignisse liefern über `.EventHandlers[i].Script.ScriptCode` immer JavaScript, auch bei
-  Funktionslisten (z. B. `WechsleBild("X", ".")` → `HMIRuntime.UI.SysFct.ChangeScreen("X", ".");`). Systemfunktionsaufrufe
-  daher per Regex auf `HMIRuntime.UI.SysFct.<Name>(` auswerten. `HmiRuntimeSetting.StartScreen` ist ein String.
+- Openness ist nicht threadsicher: alle Openness-Aufrufe aus einem Thread. Muster: im Klick-Handler alles
+  innerhalb von `ExclusiveAccess` ins neutrale Modell lesen, danach ohne Openness auswerten und Dateien schreiben.
+- Fehler: Openness wirft `EngineeringTargetInvocationException`; bei Reflection-Aufrufen `TargetInvocationException`
+  auspacken (`InnerException`). Fehler einzelner Objekte sammeln (z. B. `ReadIssues` im Modell, im Bericht als
+  Hinweis) statt die ganze Analyse abzubrechen. Fehlermeldung an den Nutzer mit `ex.GetType().Name + ": " + ex.Message`.
+- Dateiausgaben nach `Path.GetTempPath()` (Unterordner je Add-In), Dateiname mit Gerät und Zeitstempel;
+  Berechtigungen: `FileIOPermission`, `EnvironmentPermission`, zum Öffnen im Browser `ProcessStartPermission` +
+  `Siemens.Engineering.AddIn.Utilities.Process.Start(path)`.
+
+### WinCC Unified (V21, per XML-Doku und Reflection belegt)
+- Typisierte Properties bevorzugen; `SetAttribute` auf Unified-Objekten meiden (Absturzberichte).
+- `HmiRuntimeSetting.StartScreen`, `HmiScreenWindow.Screen` und `.ScreenName` sind `String`.
+  `HmiFaceplateContainer.ContainedType` ist `String`.
+- Bilder liegen in `HmiSoftware.Screens` und rekursiv in `ScreenGroups` → `.Screens`/`.Groups`.
+- Dynamisierungen: `UIBase.Dynamizations` → `DynamizationBase` (`.PropertyName`, `.DynamizationType`:
+  None, Tag, Script, ResourceList, Flashing, Expression, TagParameter). `HmiScreen` und `HmiScreenItemBase` erben von `UIBase`.
+- Ereignisse: `EventHandlers` hat **je Objekttyp eine eigene Composition ohne gemeinsame Basis** (z. B.
+  `HmiButtonEventHandlerComposition`) → per Reflection lesen (`GetProperty("EventHandlers")` als `IEnumerable`,
+  je Element `EventType` und `Script` als `IHmiScript`). `UIBase.PropertyEventHandlers` → `PropertyEventHandler`
+  (`.PropertyName`, `.EventType` Change/QualityCodeChange, `.Script`) ist typisiert.
+- Skripte: `.Script.ScriptCode` ist immer JavaScript, auch bei Funktionslisten (z. B. `WechsleBild("X", ".")` →
+  `HMIRuntime.UI.SysFct.ChangeScreen("X", ".");`). Auch `GlobalDefinitionAreaScriptCode` auswerten.
+  Systemfunktionen per Regex auf `SysFct\s*\.\s*<Name>\s*\(` finden; vorher Kommentare entfernen (Strings
+  dabei erhalten); nur Literale (`'…'`, `"…"`, `` `…` `` ohne `${`) als feste Werte nehmen, alles andere als „berechnet“.
+- Das Startbild ist in der Praxis oft nur ein Begrüßungsbild; das Layout mit den Bildfenstern kommt per
+  `ChangeScreen` ins oberste Bildfenster. Auswertungen sollten daher Bildwechsel aus Skripten berücksichtigen.
 
 ## 4. Bauen und veröffentlichen
-- Build: `dotnet build -c Debug` (VS Code Task "build debug"). Der Build ruft nach `AfterBuild` den Publisher auf:
+- Build: `dotnet build -c Debug` (VS Code Task "build debug"; legt `bin/Debug` für die Siemens-Erweiterung an,
+  muss daher der erste Build-Task sein) oder `-c Release`. Der Build ruft nach `AfterBuild` den Publisher auf:
   `<TIA>\PublicAPI\V<xx>\Siemens.Engineering.AddIn.Publisher.exe -f <OutDir>\Config.xml -l <OutDir>\publisher_log.txt -v -c -t`
   (`-t` setzt die Vorlage ab TIA V20 automatisch).
 - Bei Fehlern **immer** `publisher_log.txt` und `build_log.txt` lesen und die Ursache benennen.
@@ -97,7 +134,15 @@ Führe aus und berichte das Ergebnis:
 ## 5. Testen
 - Core: `dotnet test` nach jeder Änderung; nur bei grünen Tests weitermachen.
 - Fixtures: echte Daten per JSON-Export aus TIA gewinnen lassen; Fehler aus TIA zuerst als Test nachstellen.
+  Neben einem kleinen, handgebauten Fixture auch einen großen echten Export testen (Laufzeit, Dateigröße).
+  Bei Strukturen, die exponentiell wachsen können (Instanzen, Alternativen), Knotenlimits einbauen und testen.
+- HTML-Ausgaben: Tests schreiben Beispielberichte in den Testausgabeordner. Assertions auf Text mit Umlauten
+  über `WebUtility.HtmlEncode` vergleichen (der Encoder schreibt `ä` als `&#228;`). Verhalten im Browser
+  (JavaScript, Darstellung) headless prüfen, z. B. aus PowerShell:
+  `Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" -ArgumentList '--headless','--dump-dom','file:///…/bericht.html' -RedirectStandardOutput out.html -Wait`
+  bzw. `--screenshot=… --window-size=1400,1000`, dann den Screenshot ansehen.
 - TIA-Test macht der Mensch. Übergib eine kurze Anleitung:
+  0. Laufende Debug-Sitzung beenden und TIA schließen, damit die neue .addin geladen wird.
   1. In VS Code F5 („Debug TIA Portal Add-In“) → TIA startet → Dialog „Debug Add-In“ mit „Ja“ bestätigen.
   2. Testprojekt öffnen, Kontextmenü ausführen, erwartetes Ergebnis.
   3. Fehlermeldungen aus dem Inspektorfenster „Allgemein > Info“ zurückmelden.
@@ -113,7 +158,13 @@ Führe aus und berichte das Ergebnis:
 - Unternehmensweit freigeben: „Company Trusted Add-In Certification Tool“ (TIA-DVD 2) → wird automatisch aktiviert.
 - Versionswechsel von TIA: Projekt mit `Convert-AddInProject.ps1` der passenden DevTools konvertieren;
   Add-Ins für V20 und älter laufen unter V21 nicht und lassen sich nicht konvertieren (neu anlegen, Code übernehmen).
+- Veröffentlichung als Open Source (z. B. Firmen-GitHub): `LICENSE` (z. B. MIT mit Firmenname),
+  `DISCLAIMER.md` (Haftungsausschluss; nach deutschem Recht Vorsatz, grobe Fahrlässigkeit, Personenschäden und
+  ProdHaftG nicht ausschließbar; Markenhinweis Siemens; von der Rechtsabteilung prüfen lassen), `README.md`
+  (Funktion, Voraussetzungen, Bauen, Installieren, Berechtigungen, Bedienung, Grenzen).
+  Vorher prüfen: Fixtures mit echten Projektdaten, interne Dateien (CLAUDE.md, Skills), Autor in Config.xml/csproj.
 
 ## 7. Abschluss jeder Aufgabe
-Berichte: was gebaut wurde, Testergebnis, Pfad der .addin, offene `// VERIFY`-Stellen,
-und die konkrete TIA-Testanleitung für den Nutzer.
+Berichte (auf Deutsch): was gebaut wurde, Testergebnis, Commit, Pfad der .addin, offene `// VERIFY`-Stellen,
+Grenzen, unveränderte/geänderte Berechtigungen und die konkrete TIA-Testanleitung für den Nutzer
+(inkl. was er zurückschicken soll, z. B. JSON-Export als neues Fixture).
