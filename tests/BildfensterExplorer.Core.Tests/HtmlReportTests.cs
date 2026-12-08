@@ -11,9 +11,9 @@ public class HtmlReportTests
 {
     private static readonly DateTime Zeit = new(2026, 12, 7, 18, 0, 0);
 
-    private static JsonElement[] EmbeddedNodes(string html)
+    internal static JsonElement[] EmbeddedNodes(string html, int view = 0)
     {
-        var m = Regex.Match(html, "<script id=\"nodes\" type=\"application/json\">(.*?)</script>", RegexOptions.Singleline);
+        var m = Regex.Match(html, "<script type=\"application/json\" id=\"d" + view + "\">(.*?)</script>", RegexOptions.Singleline);
         Assert.True(m.Success, "Knotendaten fehlen");
         return JsonDocument.Parse(m.Groups[1].Value).RootElement.EnumerateArray().ToArray();
     }
@@ -38,7 +38,8 @@ public class HtmlReportTests
     [Fact]
     public void Beispiel_StrukturBildKastenFensterBeschriftungObjektBlatt()
     {
-        var html = HtmlReport.Render(Beispiel(), Zeit);
+        var full = HtmlReport.Render(Beispiel(), Zeit);
+        var html = full.Substring(full.IndexOf("<div id=\"view\"", StringComparison.Ordinal));
         Assert.Matches("class=\"node screen\"[^>]*><span class=\"nm\">ScreenMain</span>", html);
         Assert.Matches("class=\"edge\"><div class=\"node win st-ok\"[^>]*><span class=\"nm\">ScreenWindowContent_2</span>", html);
         Assert.Matches("class=\"node obj\"[^>]*><span class=\"nm\">Button_6</span>", html);
@@ -97,7 +98,7 @@ public class HtmlReportTests
         Assert.DoesNotContain("<b>x</b>", html);
         Assert.DoesNotContain("<script>alert", html);
         Assert.Contains("&lt;b&gt;x&lt;/b&gt;", html);
-        Assert.Equal(2, Regex.Matches(html, "<script").Count);
+        Assert.Equal(Regex.Matches(html, "<script type=\"application/json\"").Count + 1, Regex.Matches(html, "<script").Count);
         Assert.Equal("<b>x</b>", EmbeddedNodes(html)[1].GetProperty("n").GetString());
     }
 
@@ -119,7 +120,7 @@ public class HtmlReportTests
         Assert.Contains("class=\"node fp\"", html);
         Assert.Contains("<span class=\"ty\">fpMotor</span>", html);
         Assert.Contains("Nicht über Bildfenster erreichbare Bilder (1)", html);
-        Assert.Contains("<li>Popup_Info</li>", html);
+        Assert.Matches("<li><a href=\"#\" data-root=\"\\d+\">Popup_Info</a></li>", html);
         foreach (var f in s.Findings.Where(f => f.Node != null))
             Assert.Contains($"data-goto=\"{f.Node.Id}\"", html);
     }

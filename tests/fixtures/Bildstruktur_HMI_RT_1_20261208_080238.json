@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "deviceName": "HMI_RT_1",
+  "source": "Projekt Startprojekt_Unified_V21",
+  "startScreen": "STARTBILD",
+  "screens": [
+    {
+      "name": "STARTBILD",
+      "groupPath": "",
+      "items": [
+        {"name": "Rechteck_1", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Kreis_1", "kind": "Object", "typeName": "HmiCircle"},
+        {"name": "Kreis_2", "kind": "Object", "typeName": "HmiCircle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Rechteck_2", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_2", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Rechteck_3", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_3", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Kreissegment_1", "kind": "Object", "typeName": "HmiCircleSegment"},
+        {"name": "Kreissegment_2", "kind": "Object", "typeName": "HmiCircleSegment"},
+        {"name": "Rechteck_4", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_5", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_6", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_7", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_8", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_4", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Text_5", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Text_6", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "DynamicSVG_1", "kind": "Object", "typeName": "HmiCustomWidgetContainer"},
+        {"name": "Text_7", "kind": "Object", "typeName": "HmiText"},
+        {"name": "EA-Feld_1", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "Ellipse_2", "kind": "Object", "typeName": "HmiEllipse"},
+        {"name": "Ellipse_3", "kind": "Object", "typeName": "HmiEllipse"},
+        {"name": "Ellipse_1", "kind": "Object", "typeName": "HmiEllipse"}
+      ]
+    },
+    {
+      "name": "ZENTRALBILD",
+      "groupPath": "LAYOUT",
+      "items": [
+        {"name": "sw_Kopfzeile", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "KOPFZEILE", "screenDynamic": false},
+        {"name": "sw_Anlagenbild", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "BOHRSTATION", "screenDynamic": false},
+        {"name": "sw_Navigation", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "NAVIGATION", "screenDynamic": false},
+        {"name": "swShoutbox", "kind": "ScreenWindow", "typeName": "HmiScreenWindow", "screenName": "SHOUTBOX", "screenDynamic": false}
+      ]
+    },
+    {
+      "name": "KOPFZEILE",
+      "groupPath": "LAYOUT",
+      "items": [
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "DynamicSVG_1", "kind": "Object", "typeName": "HmiCustomWidgetContainer"},
+        {"name": "Schaltfläche_2", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Meldeanzeige_1", "kind": "Object", "typeName": "HmiAlarmControl"},
+        {"name": "Schaltfläche_3", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Grafikanzeige_1", "kind": "Object", "typeName": "HmiGraphicView"},
+        {"name": "Alarmindikator_1", "kind": "Object", "typeName": "HmiAlarmIndicator"}
+      ]
+    },
+    {
+      "name": "NAVIGATION",
+      "groupPath": "LAYOUT",
+      "items": [
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_2", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_3", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_4", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_5", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_6", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_7", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_8", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_9", "kind": "Object", "typeName": "HmiButton"}
+      ]
+    },
+    {
+      "name": "BOHRSTATION",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Rechteck_1", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_2", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_3", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_4", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_5", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_6", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_7", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Rechteck_8", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Polygon_1", "kind": "Object", "typeName": "HmiPolygon"},
+        {"name": "Polygon_2", "kind": "Object", "typeName": "HmiPolygon"},
+        {"name": "Polygon_3", "kind": "Object", "typeName": "HmiPolygon"},
+        {"name": "Symbolisches EA-Feld_1", "kind": "Object", "typeName": "HmiSymbolicIOField"},
+        {"name": "Schaltfläche_2", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_3", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_4", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_5", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_6", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_7", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_8", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Rechteck_9", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Faceplate-Container_1", "kind": "FaceplateContainer", "typeName": "HmiFaceplateContainer", "containedType": "V0.0.2\\BBST_Wartung"},
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_9", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_10", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Symbolisches EA-Feld_2", "kind": "Object", "typeName": "HmiSymbolicIOField"},
+        {"name": "EA-Feld_1", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "Text_2", "kind": "Object", "typeName": "HmiText"},
+        {"name": "EA-Feld_2", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "Text_3", "kind": "Object", "typeName": "HmiText"}
+      ]
+    },
+    {
+      "name": "BILDBAUSTEINE",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Rechteck_1", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Faceplate-Container_1", "kind": "FaceplateContainer", "typeName": "HmiFaceplateContainer", "containedType": "V0.0.2\\BBST_Wartung"},
+        {"name": "Faceplate-Container_2", "kind": "FaceplateContainer", "typeName": "HmiFaceplateContainer", "containedType": "V0.0.2\\BBST_Wartung"},
+        {"name": "Faceplate-Container_3", "kind": "FaceplateContainer", "typeName": "HmiFaceplateContainer", "containedType": "V0.0.2\\BBST_Wartung"}
+      ]
+    },
+    {
+      "name": "Wartung_Band2",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Faceplate-Container_1", "kind": "FaceplateContainer", "typeName": "HmiFaceplateContainer", "containedType": "V0.0.2\\BBST_Wartung"}
+      ]
+    },
+    {
+      "name": "VARIABLENPARAMETER",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Faceplate-Container_1", "kind": "FaceplateContainer", "typeName": "HmiFaceplateContainer", "containedType": "V0.0.2\\BBST_Ventilator"},
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_2", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_3", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Rechteck_9", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"}
+      ]
+    },
+    {
+      "name": "SYSTEMDIAGNOSE",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Systemdiagnose-Anzeige_1", "kind": "Object", "typeName": "HmiSystemDiagnosisControl"},
+        {"name": "Rechteck_9", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"}
+      ]
+    },
+    {
+      "name": "SHOUTBOX",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "ioInput", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "btnSend", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Textfeld_1", "kind": "Object", "typeName": "HmiTextBox"},
+        {"name": "Rechteck_1", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "btnSend_1", "kind": "Object", "typeName": "HmiButton"}
+      ]
+    },
+    {
+      "name": "MELDUNGEN",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Meldeanzeige_1", "kind": "Object", "typeName": "HmiAlarmControl"},
+        {"name": "Rechteck_9", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"}
+      ]
+    },
+    {
+      "name": "VARIABLENARCHIV",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Kurvenanzeige_1", "kind": "Object", "typeName": "HmiTrendControl"},
+        {"name": "Rechteck_1", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Wertetabelle_1", "kind": "Object", "typeName": "HmiTrendCompanion"}
+      ]
+    },
+    {
+      "name": "PARAMETERSATZ",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "Parametersatz-Anzeige_1", "kind": "Object", "typeName": "HmiDetailedParameterControl"},
+        {"name": "Rechteck_1", "kind": "Object", "typeName": "HmiRectangle"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"}
+      ]
+    },
+    {
+      "name": "MISCHTANKS",
+      "groupPath": "ANLAGENBILDER",
+      "items": [
+        {"name": "EA-Feld_3", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "EA-Feld_4", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "EA-Feld_5", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "EA-Feld_6", "kind": "Object", "typeName": "HmiIOField"},
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_2", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Schaltfläche_3", "kind": "Object", "typeName": "HmiButton"},
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "DynamicSVG_2", "kind": "Object", "typeName": "HmiCustomWidgetContainer"}
+      ]
+    },
+    {
+      "name": "RuntimeBeenden",
+      "groupPath": "POPUP",
+      "items": [
+        {"name": "Text_1", "kind": "Object", "typeName": "HmiText"},
+        {"name": "Schaltfläche_1", "kind": "Object", "typeName": "HmiButton"}
+      ]
+    }
+  ]
+}

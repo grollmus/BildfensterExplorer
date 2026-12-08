@@ -26,6 +26,10 @@ public class BeispielBerichtTests
         File.WriteAllText(Path.Combine(dir, "sonderfaelle.html"), HtmlReport.Render(StructureBuilder.Build(sonderfaelle), DateTime.Now));
         File.WriteAllText(Path.Combine(dir, "sonderfaelle.json"), JsonExport.Write(sonderfaelle));
 
+        var startprojekt = Load("Bildstruktur_HMI_RT_1_20261208_080238.json");
+        File.WriteAllText(Path.Combine(dir, "startprojekt_zentralbild.html"), HtmlReport.Render(startprojekt, DateTime.Now, "ZENTRALBILD"));
+        File.WriteAllText(Path.Combine(dir, "comfort.html"), HtmlReport.Render(Load("Bildstruktur_MTP1000_Comfort_RT_20261208_080403.json"), DateTime.Now));
+
         Assert.True(File.Exists(Path.Combine(dir, "beispiel.html")));
     }
 }

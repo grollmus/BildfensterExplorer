@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Text;
+using BildfensterExplorer.Core.Model;
 using BildfensterExplorer.Core.Paths;
 using BildfensterExplorer.Core.Tree;
 
@@ -15,14 +16,32 @@ namespace BildfensterExplorer.Core.Output
     /// </summary>
     public static class HtmlReport
     {
+        /// <summary>
+        /// Obergrenze für die Summe aller vorberechneten Knoten über alle Wurzelbilder. Darüber werden weitere
+        /// Wurzelbilder nicht mehr vorberechnet (im Auswahlfeld deaktiviert), damit der Bericht im Browser bedienbar bleibt.
+        /// </summary>
+        public const int DefaultMaxTotalNodes = 50_000;
+
+        /// <summary>Bericht; vorausgewählt ist die Wurzel der übergebenen Struktur.</summary>
         public static string Render(ScreenStructure structure, DateTime generatedAt)
         {
             if (structure == null) throw new ArgumentNullException(nameof(structure));
-            var model = structure.Model;
-            var device = string.IsNullOrWhiteSpace(model.DeviceName) ? "WinCC-Unified-Gerät" : model.DeviceName;
-            var nodes = structure.Nodes;
+            return Render(structure.Model, generatedAt, structure.RootScreenName, structure.MaxWindowDepth);
+        }
 
-            var sb = new StringBuilder(16 * 1024 + nodes.Count * 400);
+        /// <summary>
+        /// Bericht mit umschaltbarem Wurzelbild: Für das Startbild und jedes weitere Bild wird ein eigener Baum
+        /// vorberechnet. <paramref name="selectedRoot"/> = vorausgewähltes Bild (null = Startbild).
+        /// </summary>
+        public static string Render(HmiDeviceModel model, DateTime generatedAt, string selectedRoot = null,
+            int maxWindowDepth = StructureBuilder.DefaultMaxWindowDepth, int maxTotalNodes = DefaultMaxTotalNodes)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+            var device = string.IsNullOrWhiteSpace(model.DeviceName) ? "WinCC-Unified-Gerät" : model.DeviceName;
+            var views = BuildViews(model, selectedRoot, maxWindowDepth, maxTotalNodes, out var selected);
+            var total = views.Where(v => v.Structure != null).Sum(v => v.Structure.Nodes.Count);
+
+            var sb = new StringBuilder(16 * 1024 + total * 450);
             sb.Append("<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<meta charset=\"utf-8\">\n");
             sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
             sb.Append("<title>Bildstruktur – ").Append(E(device)).Append("</title>\n");
@@ -33,15 +52,13 @@ namespace BildfensterExplorer.Core.Output
             sb.Append("<div class=\"meta\">");
             sb.Append("Startbild: <b>").Append(E(string.IsNullOrWhiteSpace(model.StartScreen) ? "–" : model.StartScreen)).Append("</b>");
             sb.Append(" · Bilder: ").Append(Count(model.Screens?.Count ?? 0));
-            sb.Append(" · Bild-Instanzen: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.Screen)));
-            sb.Append(" · Bildfenster: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.ScreenWindow)));
-            sb.Append(" · Objekte: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.Object || n.Kind == NodeKind.Faceplate)));
             if (!string.IsNullOrWhiteSpace(model.Source)) sb.Append(" · Quelle: ").Append(E(model.Source));
             sb.Append(" · erstellt ").Append(E(generatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)));
             sb.Append("</div>\n</header>\n");
 
             // Werkzeugleiste + Detailbereich
             sb.Append("<div class=\"bar\">\n");
+            RenderRootSelect(sb, model, views, selected);
             sb.Append("<input id=\"q\" type=\"search\" placeholder=\"Suchen (Enter = nächster Treffer)\" autocomplete=\"off\"> <span id=\"qc\"></span>\n");
             sb.Append("<label><input id=\"showObj\" type=\"checkbox\" checked> Objekte anzeigen</label>\n");
             sb.Append("<span class=\"legend\"><span class=\"lg screen\">Bild</span><span class=\"lg win\">Bildfenster</span>")
@@ -50,10 +67,142 @@ namespace BildfensterExplorer.Core.Output
             sb.Append("<div id=\"details\" class=\"details\"><span class=\"hint\">Knoten anklicken: Pfade, Skriptbeispiel und relativer Pfad. ")
               .Append("„Als Bezug“ legt fest, von wo aus relative Pfade berechnet werden (Ort des Skripts).</span></div>\n");
 
+            // Ausgewählte Wurzel direkt, alle anderen als <template> (vom Browser nicht gerendert)
+            var index = RootIndex(views);
+            for (var i = 0; i < views.Count; i++)
+            {
+                var v = views[i];
+                if (v.Structure == null) continue;
+                if (i == selected) sb.Append("<div id=\"view\" data-view=\"").Append(i).Append("\">\n");
+                else sb.Append("<template id=\"t").Append(i).Append("\">\n");
+                RenderView(sb, v.Structure, index);
+                sb.Append(i == selected ? "</div>\n" : "</template>\n");
+            }
+
+            sb.Append("<div id=\"toast\" role=\"status\"></div>\n");
+
+            // Knotendaten je Wurzel für das Skript
+            for (var i = 0; i < views.Count; i++)
+            {
+                if (views[i].Structure == null) continue;
+                sb.Append("<script type=\"application/json\" id=\"d").Append(i).Append("\">")
+                  .Append(NodeData(views[i].Structure)).Append("</script>\n");
+            }
+            sb.Append("<script>\n").Append(Script).Append("</script>\n</body>\n</html>\n");
+            return sb.ToString();
+        }
+
+        /// <summary>Ein Eintrag im Auswahlfeld „Wurzelbild“; <see cref="Structure"/> = null, wenn nicht vorberechnet.</summary>
+        internal sealed class View
+        {
+            public string Name;
+            public ScreenModel Screen;
+            public bool IsStart;
+            public ScreenStructure Structure;
+        }
+
+        internal static List<View> BuildViews(HmiDeviceModel model, string selectedRoot, int maxWindowDepth, int maxTotalNodes, out int selected)
+        {
+            var screens = (model.Screens ?? new List<ScreenModel>()).Where(s => s != null && !string.IsNullOrWhiteSpace(s.Name)).ToList();
+            ScreenModel Lookup(string name) =>
+                screens.FirstOrDefault(s => string.Equals(s.Name.Trim(), name?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            // Startbild immer zuerst (auch wenn es fehlt – dann mit Hinweis statt Baum)
+            var start = StructureBuilder.Build(model, maxWindowDepth);
+            var views = new List<View> { new View { Name = start.RootScreenName, Screen = Lookup(model.StartScreen), IsStart = true, Structure = start } };
+            var total = start.Nodes.Count;
+
+            var wanted = string.IsNullOrWhiteSpace(selectedRoot) ? null : selectedRoot.Trim();
+            foreach (var name in StructureBuilder.RootCandidates(model))
+            {
+                if (string.Equals(name, model.StartScreen?.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                var v = new View { Name = name, Screen = Lookup(name) };
+                var isWanted = string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase);
+                if (total < maxTotalNodes || isWanted)
+                {
+                    v.Structure = StructureBuilder.BuildFrom(model, name, maxWindowDepth);
+                    total += v.Structure.Nodes.Count;
+                }
+                views.Add(v);
+            }
+
+            selected = 0;
+            if (wanted != null)
+            {
+                var i = views.FindIndex(v => v.Structure != null && string.Equals(v.Name, wanted, StringComparison.OrdinalIgnoreCase));
+                if (i >= 0) selected = i;
+            }
+            return views;
+        }
+
+        private static Dictionary<string, int> RootIndex(List<View> views)
+        {
+            var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < views.Count; i++)
+            {
+                if (views[i].Structure != null && !string.IsNullOrWhiteSpace(views[i].Name) && !d.ContainsKey(views[i].Name))
+                    d.Add(views[i].Name, i);
+            }
+            return d;
+        }
+
+        private static void RenderRootSelect(StringBuilder sb, HmiDeviceModel model, List<View> views, int selected)
+        {
+            sb.Append("<label>Wurzelbild <select id=\"root\">");
+            void Option(int i)
+            {
+                var v = views[i];
+                var label = string.IsNullOrWhiteSpace(v.Name) ? "– kein Startbild –" : v.Name;
+                if (v.Screen != null && !string.IsNullOrWhiteSpace(v.Screen.GroupPath)) label += "  (" + v.Screen.GroupPath + ")";
+                if (v.IsStart) label += "  – Startbild";
+                if (v.Structure == null) label += "  – nicht vorberechnet (Bericht zu groß)";
+                sb.Append("<option value=\"").Append(i).Append("\" data-name=\"").Append(E(v.Name)).Append('"');
+                if (i == selected) sb.Append(" selected");
+                if (v.Structure == null) sb.Append(" disabled");
+                sb.Append('>').Append(E(label)).Append("</option>");
+            }
+
+            Option(0);
+            var layout = Enumerable.Range(1, views.Count - 1).Where(i => StructureBuilder.HasWindows(views[i].Screen)).ToList();
+            var rest = Enumerable.Range(1, views.Count - 1).Where(i => !StructureBuilder.HasWindows(views[i].Screen)).ToList();
+            if (layout.Count > 0)
+            {
+                sb.Append("<optgroup label=\"Bilder mit Bildfenstern\">");
+                layout.ForEach(Option);
+                sb.Append("</optgroup>");
+            }
+            if (rest.Count > 0)
+            {
+                sb.Append("<optgroup label=\"Weitere Bilder\">");
+                rest.ForEach(Option);
+                sb.Append("</optgroup>");
+            }
+            sb.Append("</select></label>\n");
+        }
+
+        private static void RenderView(StringBuilder sb, ScreenStructure structure, Dictionary<string, int> rootIndex)
+        {
+            var nodes = structure.Nodes;
+            var model = structure.Model;
+
+            sb.Append("<div class=\"stats\">Wurzel: <b>").Append(E(string.IsNullOrWhiteSpace(structure.RootScreenName) ? "–" : structure.RootScreenName)).Append("</b>");
+            sb.Append(" · Bild-Instanzen: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.Screen)));
+            sb.Append(" · Bildfenster: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.ScreenWindow)));
+            sb.Append(" · Objekte: ").Append(Count(nodes.Count(n => n.Kind == NodeKind.Object || n.Kind == NodeKind.Faceplate)));
+            sb.Append("</div>\n");
+            if (!structure.IsStartScreenRoot && structure.Root != null)
+            {
+                sb.Append("<p class=\"rootnote\">„").Append(E(structure.Root.Name)).Append("“ ist nicht das Startbild");
+                if (!string.IsNullOrWhiteSpace(model.StartScreen)) sb.Append(" („").Append(E(model.StartScreen)).Append("“)");
+                sb.Append(". Die Pfade gelten, solange „").Append(E(structure.Root.Name))
+                  .Append("“ im obersten Bildfenster (<code>~/</code>) angezeigt wird.</p>\n");
+            }
+
             // Baum
             sb.Append("<main class=\"tree\">\n");
             if (structure.Root == null)
-                sb.Append("<p class=\"empty\">Kein Baum: Startbild fehlt oder existiert nicht (siehe Hinweise).</p>\n");
+                sb.Append("<p class=\"empty\">Kein Baum: ").Append(structure.IsStartScreenRoot ? "Startbild" : "Wurzelbild")
+                  .Append(" fehlt oder existiert nicht (siehe Hinweise). Oben unter „Wurzelbild“ ein anderes Bild wählen.</p>\n");
             else
                 RenderBranch(sb, structure.Root, 0);
             sb.Append("</main>\n");
@@ -71,23 +220,22 @@ namespace BildfensterExplorer.Core.Output
             {
                 sb.Append("<section class=\"findings\">\n<h2>Nicht über Bildfenster erreichbare Bilder (")
                   .Append(Count(structure.UnreachableScreens.Count)).Append(")</h2>\n")
-                  .Append("<p class=\"hint\">Diese Bilder sind in keinem statisch projektierten Bildfenster eingetragen – ")
-                  .Append("z. B. Popups, per <code>ChangeScreen</code> geladene Bilder oder ungenutzte Bilder.</p>\n<ul class=\"unreach\">");
+                  .Append("<p class=\"hint\">Diese Bilder sind ausgehend von „").Append(E(structure.RootScreenName ?? "–"))
+                  .Append("“ in keinem statisch projektierten Bildfenster eingetragen – ")
+                  .Append("z. B. Popups, per <code>ChangeScreen</code> geladene Bilder oder ungenutzte Bilder. ")
+                  .Append("Klick auf ein Bild macht es zur Wurzel.</p>\n<ul class=\"unreach\">");
                 foreach (var s in structure.UnreachableScreens)
                 {
-                    sb.Append("<li>").Append(E(s.Name));
+                    sb.Append("<li>");
+                    var link = rootIndex.TryGetValue(s.Name?.Trim() ?? "", out var vi);
+                    if (link) sb.Append("<a href=\"#\" data-root=\"").Append(vi).Append("\">");
+                    sb.Append(E(s.Name));
+                    if (link) sb.Append("</a>");
                     if (!string.IsNullOrWhiteSpace(s.GroupPath)) sb.Append(" <span class=\"grp\">(").Append(E(s.GroupPath)).Append(")</span>");
                     sb.Append("</li>");
                 }
                 sb.Append("</ul>\n</section>\n");
             }
-
-            sb.Append("<div id=\"toast\" role=\"status\"></div>\n");
-
-            // Knotendaten für das Skript
-            sb.Append("<script id=\"nodes\" type=\"application/json\">").Append(NodeData(structure)).Append("</script>\n");
-            sb.Append("<script>\n").Append(Script).Append("</script>\n</body>\n</html>\n");
-            return sb.ToString();
         }
 
         /// <summary>
@@ -310,13 +458,20 @@ body.noobj .co{display:none}
 .findings a{color:inherit}.grp{color:#6b7b82}
 .unreach{columns:3 220px}
 .empty{color:var(--warn)}
+.stats{padding:8px 16px 0;color:#52636b}
+.rootnote{margin:6px 16px 0;padding:6px 10px;background:#fff8e1;border:1px solid #e6c46a;color:#5d4a00}
+#root{max-width:320px;padding:3px 4px}
 #toast{position:fixed;right:16px;bottom:16px;padding:8px 12px;background:#263238;color:#fff;border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:70vw;word-break:break-all}
 #toast.on{opacity:.95}
 ";
 
         private const string Script = @"(function(){
 'use strict';
-var N=JSON.parse(document.getElementById('nodes').textContent);
+var view=document.getElementById('view'), sel=document.getElementById('root');
+var cur=+view.getAttribute('data-view');
+var N=JSON.parse(document.getElementById('d'+cur).textContent);
+var cache={};
+var HINT=document.getElementById('details').innerHTML;
 var refId=null, selId=null;
 var KIND={s:'Bild',w:'Bildfenster',o:'Objekt',f:'Faceplate-Container'};
 function el(id){return document.querySelector('.node[data-id=""'+id+'""]');}
@@ -355,6 +510,8 @@ document.addEventListener('click',function(ev){
   if(b){ev.stopPropagation();copy(b.getAttribute('data-copy'));return;}
   if(ev.target.id==='setRef'){setRef(selId);return;}
   if(ev.target.id==='clrRef'){setRef(null);return;}
+  var r=ev.target.closest('[data-root]');
+  if(r){ev.preventDefault();load(+r.getAttribute('data-root'));window.scrollTo(0,0);return;}
   var g=ev.target.closest('[data-goto]');
   if(g){ev.preventDefault();var id=+g.getAttribute('data-goto');var e=el(id);if(e){show(id);e.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});}return;}
   var n=ev.target.closest('.node');
@@ -382,6 +539,29 @@ q.addEventListener('keydown',function(ev){
   if(e.offsetParent===null){document.getElementById('showObj').checked=true;document.body.classList.remove('noobj');relayout();}
   show(id);e.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});
 });
+// Wurzelbild umschalten: aktuelle Ansicht zwischenspeichern, Ziel aus Cache oder <template> holen
+function load(i){
+  if(i===cur||!document.getElementById('d'+i))return;
+  view.querySelectorAll('.sel,.ref,.hit').forEach(function(x){x.classList.remove('sel','ref','hit');});
+  var f=document.createDocumentFragment();while(view.firstChild)f.appendChild(view.firstChild);
+  cache[cur]={f:f,n:N};
+  if(cache[i]){view.appendChild(cache[i].f);N=cache[i].n;delete cache[i];}
+  else{view.appendChild(document.getElementById('t'+i).content.cloneNode(true));N=JSON.parse(document.getElementById('d'+i).textContent);}
+  cur=i;view.setAttribute('data-view',i);refId=null;selId=null;
+  document.getElementById('details').innerHTML=HINT;
+  sel.value=String(i);
+  if(document.body.classList.contains('noobj'))relayout();
+  q.dispatchEvent(new Event('input'));
+  var o=sel.options[sel.selectedIndex];
+  if(history.replaceState)history.replaceState(null,'','#wurzel='+encodeURIComponent(o.getAttribute('data-name')||''));
+}
+sel.addEventListener('change',function(){load(+sel.value);});
+(function(){
+  var m=/^#wurzel=(.*)$/.exec(location.hash);if(!m)return;
+  var name;try{name=decodeURIComponent(m[1]).toLowerCase();}catch(e){return;}
+  for(var j=0;j<sel.options.length;j++){var o=sel.options[j];
+    if(!o.disabled&&(o.getAttribute('data-name')||'').toLowerCase()===name){load(+o.value);return;}}
+})();
 })();
 ";
     }

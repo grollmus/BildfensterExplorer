@@ -13,22 +13,37 @@ namespace BildfensterExplorer.Core.Tree
         /// <summary>WinCC Unified erlaubt höchstens 14 kaskadierte Bildfenster.</summary>
         public const int DefaultMaxWindowDepth = 14;
 
+        /// <summary>Baum ab dem projektierten Startbild.</summary>
         public static ScreenStructure Build(HmiDeviceModel model, int maxWindowDepth = DefaultMaxWindowDepth)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+            return BuildFrom(model, model.StartScreen, maxWindowDepth);
+        }
+
+        /// <summary>
+        /// Baum ab einem beliebigen Bild als Wurzel (z. B. ein Layoutbild, das per ChangeScreen ins oberste
+        /// Bildfenster geladen wird). Die Pfade gelten dann für den Zustand, in dem dieses Bild im obersten Bildfenster steht.
+        /// </summary>
+        public static ScreenStructure BuildFrom(HmiDeviceModel model, string rootScreen, int maxWindowDepth = DefaultMaxWindowDepth)
         {
             if (model == null) throw new ArgumentNullException(nameof(model));
             if (maxWindowDepth < 1) throw new ArgumentOutOfRangeException(nameof(maxWindowDepth));
 
             var ctx = new Context(model, maxWindowDepth);
             TreeNode root = null;
+            var isStart = string.Equals(rootScreen?.Trim() ?? "", model.StartScreen?.Trim() ?? "", StringComparison.OrdinalIgnoreCase);
 
-            if (string.IsNullOrWhiteSpace(model.StartScreen))
+            if (string.IsNullOrWhiteSpace(rootScreen))
             {
-                ctx.Findings.Add(new Finding(FindingKind.StartScreenMissing, "Im Gerät ist kein Startbild projektiert."));
+                ctx.Findings.Add(isStart
+                    ? new Finding(FindingKind.StartScreenMissing, "Im Gerät ist kein Startbild projektiert.")
+                    : new Finding(FindingKind.RootScreenNotFound, "Kein Wurzelbild angegeben."));
             }
-            else if (!ctx.TryGetScreen(model.StartScreen, out var start))
+            else if (!ctx.TryGetScreen(rootScreen, out var start))
             {
-                ctx.Findings.Add(new Finding(FindingKind.StartScreenNotFound,
-                    $"Startbild \"{model.StartScreen}\" existiert im Gerät nicht."));
+                ctx.Findings.Add(isStart
+                    ? new Finding(FindingKind.StartScreenNotFound, $"Startbild \"{rootScreen}\" existiert im Gerät nicht.")
+                    : new Finding(FindingKind.RootScreenNotFound, $"Wurzelbild \"{rootScreen}\" existiert im Gerät nicht."));
             }
             else
             {
@@ -42,14 +57,41 @@ namespace BildfensterExplorer.Core.Tree
             var unreachable = (model.Screens ?? new List<ScreenModel>())
                 .Where(s => s != null && !ctx.Reached.Contains(s))
                 .ToList();
+            var from = isStart ? "" : $" ausgehend von \"{root?.Name ?? rootScreen}\"";
             foreach (var s in unreachable)
             {
                 ctx.Findings.Add(new Finding(FindingKind.UnreachableScreen,
-                    $"Bild \"{s.Name}\" wird in keinem statisch projektierten Bildfenster angezeigt."));
+                    $"Bild \"{s.Name}\" wird{from} in keinem statisch projektierten Bildfenster angezeigt."));
             }
 
-            return new ScreenStructure(model, root, ctx.Nodes, ctx.Findings, unreachable, maxWindowDepth);
+            return new ScreenStructure(model, root?.Name ?? rootScreen, isStart, root, ctx.Nodes, ctx.Findings, unreachable, maxWindowDepth);
         }
+
+        /// <summary>
+        /// Mögliche Wurzelbilder in Anzeigereihenfolge: Startbild, dann Bilder mit Bildfenstern (Layoutbilder),
+        /// dann alle übrigen Bilder. Doppelte Namen werden nur einmal geliefert.
+        /// </summary>
+        public static IReadOnlyList<string> RootCandidates(HmiDeviceModel model)
+        {
+            if (model == null) throw new ArgumentNullException(nameof(model));
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var result = new List<string>();
+            void Add(string name)
+            {
+                if (!string.IsNullOrWhiteSpace(name) && seen.Add(name.Trim())) result.Add(name.Trim());
+            }
+
+            var screens = (model.Screens ?? new List<ScreenModel>()).Where(s => s != null && !string.IsNullOrWhiteSpace(s.Name)).ToList();
+            var start = screens.FirstOrDefault(s => string.Equals(s.Name.Trim(), model.StartScreen?.Trim(), StringComparison.OrdinalIgnoreCase));
+            Add(start?.Name ?? model.StartScreen);
+            foreach (var s in screens.Where(HasWindows)) Add(s.Name);
+            foreach (var s in screens) Add(s.Name);
+            return result;
+        }
+
+        /// <summary>Enthält das Bild mindestens ein Bildfenster?</summary>
+        public static bool HasWindows(ScreenModel screen) =>
+            screen?.Items != null && screen.Items.Any(i => i != null && i.Kind == ScreenItemKind.ScreenWindow);
 
         private static void ExpandScreen(Context ctx, TreeNode screenNode, ScreenModel screen, List<string> ancestorScreens)
         {

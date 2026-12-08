@@ -8,6 +8,7 @@ namespace BildfensterExplorer.Core.Tree
     {
         StartScreenMissing,
         StartScreenNotFound,
+        RootScreenNotFound,
         DuplicateScreenName,
         ScreenNotFound,
         EmptyScreenWindow,
@@ -43,10 +44,12 @@ namespace BildfensterExplorer.Core.Tree
     /// <summary>Ergebnis des Baumaufbaus.</summary>
     public sealed class ScreenStructure
     {
-        internal ScreenStructure(HmiDeviceModel model, TreeNode root, IReadOnlyList<TreeNode> nodes,
-            IReadOnlyList<Finding> findings, IReadOnlyList<ScreenModel> unreachable, int maxWindowDepth)
+        internal ScreenStructure(HmiDeviceModel model, string rootScreenName, bool isStartScreenRoot, TreeNode root,
+            IReadOnlyList<TreeNode> nodes, IReadOnlyList<Finding> findings, IReadOnlyList<ScreenModel> unreachable, int maxWindowDepth)
         {
             Model = model;
+            RootScreenName = rootScreenName;
+            IsStartScreenRoot = isStartScreenRoot;
             Root = root;
             Nodes = nodes;
             Findings = findings;
@@ -56,7 +59,13 @@ namespace BildfensterExplorer.Core.Tree
 
         public HmiDeviceModel Model { get; }
 
-        /// <summary>Instanz des Startbilds; null, wenn kein gültiges Startbild existiert.</summary>
+        /// <summary>Name des Wurzelbilds (Startbild oder frei gewählt), wie im Modell geschrieben, sofern gefunden.</summary>
+        public string RootScreenName { get; }
+
+        /// <summary>Wurzel ist das projektierte Startbild.</summary>
+        public bool IsStartScreenRoot { get; }
+
+        /// <summary>Instanz des Wurzelbilds; null, wenn es nicht existiert.</summary>
         public TreeNode Root { get; }
 
         /// <summary>Alle Knoten in Tiefensuche-Reihenfolge; Index = <see cref="TreeNode.Id"/>.</summary>
@@ -64,7 +73,7 @@ namespace BildfensterExplorer.Core.Tree
 
         public IReadOnlyList<Finding> Findings { get; }
 
-        /// <summary>Bilder, die vom Startbild aus über kein statisch projektiertes Bildfenster erreichbar sind.</summary>
+        /// <summary>Bilder, die vom Wurzelbild aus über kein statisch projektiertes Bildfenster erreichbar sind.</summary>
         public IReadOnlyList<ScreenModel> UnreachableScreens { get; }
 
         public int MaxWindowDepth { get; }
