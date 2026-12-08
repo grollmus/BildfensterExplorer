@@ -40,7 +40,9 @@ docs/
 Per Reflection geprüft (V21): `HmiScreenWindow.Screen` und `.ScreenName` sind beide `String`;
 `HmiFaceplateContainer.ContainedType` (`String`, aus `HmiContainerBase`); `DynamizationType` = None, Tag, Script,
 ResourceList, Flashing, Expression, TagParameter; `HmiScreenItemBase.Dynamizations` (aus `UIBase`).
-Ereignisse: `EventHandlers` hat je Objekttyp eine eigene Composition ohne gemeinsame Basis (→ Reflection);
+Ereignisse: `EventHandlers` hat je Objekttyp eine eigene Composition ohne gemeinsame Basis (→ Reflection über
+`Core.Reflection.PropertyLookup`, nicht `Type.GetProperty`: HmiCircleSegment, HmiEllipseSegment, HmiSlider und
+HmiToggleSwitch überdecken `EventHandlers` der Basisklasse mit `new` → sonst `AmbiguousMatchException`);
 Elemente haben `.EventType` (Enum) und `.Script` (`IHmiScript`: `ScriptCode`, `GlobalDefinitionAreaScriptCode`).
 `UIBase.PropertyEventHandlers` → `PropertyEventHandler` (`.PropertyName`, `.EventType` Change/QualityCodeChange, `.Script`)
 ist typisiert; `HmiScreen` und `HmiScreenItemBase` erben von `UIBase`.

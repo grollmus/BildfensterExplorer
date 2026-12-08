@@ -113,8 +113,11 @@ Führe aus und berichte das Ergebnis:
 - Dynamisierungen: `UIBase.Dynamizations` → `DynamizationBase` (`.PropertyName`, `.DynamizationType`:
   None, Tag, Script, ResourceList, Flashing, Expression, TagParameter). `HmiScreen` und `HmiScreenItemBase` erben von `UIBase`.
 - Ereignisse: `EventHandlers` hat **je Objekttyp eine eigene Composition ohne gemeinsame Basis** (z. B.
-  `HmiButtonEventHandlerComposition`) → per Reflection lesen (`GetProperty("EventHandlers")` als `IEnumerable`,
-  je Element `EventType` und `Script` als `IHmiScript`). `UIBase.PropertyEventHandlers` → `PropertyEventHandler`
+  `HmiButtonEventHandlerComposition`) → per Reflection lesen (`EventHandlers` als `IEnumerable`,
+  je Element `EventType` und `Script` als `IHmiScript`).
+  **Nicht `Type.GetProperty(name)` verwenden:** Einige Typen überdecken die Property der Basisklasse mit `new`
+  (V21: HmiCircleSegment, HmiEllipseSegment, HmiSlider, HmiToggleSwitch) → `AmbiguousMatchException`.
+  Stattdessen `GetProperties()` nach Name filtern und die Property der am weitesten abgeleiteten Klasse nehmen. `UIBase.PropertyEventHandlers` → `PropertyEventHandler`
   (`.PropertyName`, `.EventType` Change/QualityCodeChange, `.Script`) ist typisiert.
 - Skripte: `.Script.ScriptCode` ist immer JavaScript, auch bei Funktionslisten (z. B. `WechsleBild("X", ".")` →
   `HMIRuntime.UI.SysFct.ChangeScreen("X", ".");`). Auch `GlobalDefinitionAreaScriptCode` auswerten.

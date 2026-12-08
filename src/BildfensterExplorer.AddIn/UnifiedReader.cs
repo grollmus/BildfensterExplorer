@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections;
 using System.Linq;
+using BildfensterExplorer.Core.Reflection;
 using BildfensterExplorer.Core.Scripts;
 using BildfensterExplorer.Core.Model;
 using Siemens.Engineering;
@@ -138,13 +139,14 @@ namespace BildfensterExplorer.AddIn
         {
             try
             {
-                if (owner.GetType().GetProperty("EventHandlers")?.GetValue(owner, null) is IEnumerable handlers)
+                // Nicht Type.GetProperty: HmiCircleSegment, HmiEllipseSegment, HmiSlider und HmiToggleSwitch überdecken
+                // EventHandlers der Basisklasse (new) → AmbiguousMatchException. PropertyLookup nimmt die abgeleitete.
+                if (PropertyLookup.GetValue(owner, "EventHandlers") is IEnumerable handlers)
                 {
                     foreach (var h in handlers)
                     {
-                        var t = h.GetType();
-                        var ev = t.GetProperty("EventType")?.GetValue(h, null)?.ToString();
-                        AddCalls(t.GetProperty("Script")?.GetValue(h, null) as IHmiScript, source, ev, result);
+                        var ev = PropertyLookup.GetValue(h, "EventType")?.ToString();
+                        AddCalls(PropertyLookup.GetValue(h, "Script") as IHmiScript, source, ev, result);
                     }
                 }
                 if (owner is UIBase ui)
